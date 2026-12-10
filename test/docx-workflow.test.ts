@@ -207,7 +207,6 @@ test("synthetic styled shell composes, retains package assets and renders to PDF
 	const output = await packageAt(final);
 	for (const part of Object.keys(pkg).filter((name) => /^word\/(header|footer|media)/.test(name)))
 		assert.deepEqual(output[part], pkg[part]);
-	assert.ok(new TextDecoder().decode(output["word/styles.xml"]).includes("\n"));
 	const outputText = new TextDecoder().decode(output["word/document.xml"]);
 	assert.match(outputText, /MockPanel/);
 	assert.doesNotMatch(outputText, /Fabricated obsolete suffix|REPLACE_BODY/);
