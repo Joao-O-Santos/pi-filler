@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-11-20T17:41:38.643Z",
+  "confirmedAt": "2026-12-10T14:54:28.553Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:45d1947e46a399661a1cba4912b060c1af36fca413ac61a8842db51603020159",
+      "fingerprint": "sha256:d099ff3d1510c1aafc96dfb5df4c03169829639160e3eb7b924242abc10d22e6",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-11-20T17:41:38.643Z",
-        "reason": "Reviewed template composition, story layout and PDF export contracts against schema, validators, source and synthetic regression tests. Fixtures and examples use fabricated neutral content. Two independent clean-context privacy reviews found no publication blocker in the inspected repository and publication surfaces. make verify: 246 passed, one existing optional-tool skip; make site and git diff --check passed. Component commits were verified from isolated staged snapshots."
+        "at": "2026-12-10T14:54:28.553Z",
+        "reason": "Reviewed release notes and corrected recalculation overwrite behavior against current implementation; make verify passed 247 tests without skips and make site passed using Weavon compatibility mode."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:d3df064d8ea087664637c6a448f27aa1d2735a5f44a6d700fb32bf8825206772",
+      "fingerprint": "sha256:9c1ee34f846925195aa4e8b0de96a861239342e925349d78595282a7b1e50d22",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-11-20T17:41:38.643Z",
-        "reason": "Reviewed template composition, story layout and PDF export contracts against schema, validators, source and synthetic regression tests. Fixtures and examples use fabricated neutral content. Two independent clean-context privacy reviews found no publication blocker in the inspected repository and publication surfaces. make verify: 246 passed, one existing optional-tool skip; make site and git diff --check passed. Component commits were verified from isolated staged snapshots."
+        "at": "2026-12-10T14:54:28.553Z",
+        "reason": "Reviewed release notes and corrected recalculation overwrite behavior against current implementation; make verify passed 247 tests without skips and make site passed using Weavon compatibility mode."
       }
     }
   ]

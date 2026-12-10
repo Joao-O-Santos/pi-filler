@@ -515,8 +515,9 @@ the target application before relying on results.
 
 ### Recalculating cached values
 
-`xlsx_recalculate: true` (with `output`, and optionally `dry_run`, but
-no other patch fields) recomputes every formula cell's cached value with
+`xlsx_recalculate: true` (with `output`, optionally `dry_run` and
+`overwrite_original`, but no other patch fields) recomputes every
+formula cell's cached value with
 headless LibreOffice and writes only those values. It forces LibreOffice
 to recalculate OOXML on load through a temporary profile, converts a
 copy, and copies each formula cell's result type and value (numbers,
@@ -524,8 +525,9 @@ text, booleans, and error values such as `#DIV/0!`) into the original
 worksheet XML. Formula text, inputs, and unrelated parts are unchanged;
 worksheet XML is re-serialized. Results are calculated by LibreOffice,
 not Excel, so function coverage, locale and volatile functions can
-differ. Workbooks with external links are refused. The source is never
-modified, and values are not returned. Requires `libreoffice` on PATH.
+differ. Workbooks with external links are refused. The source is
+modified only when `overwrite_original: true` is requested; values are
+not returned. Requires `libreoffice` on PATH.
 
 Formula edits discard a conventional `xl/calcChain.xml` calculation
 order cache and its workbook relationship and content-type override.
