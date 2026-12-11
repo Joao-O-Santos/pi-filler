@@ -785,6 +785,7 @@ function validateFilledPackage(
 	columns: MappedColumn[],
 	mode: "text" | "auto",
 ): void {
+	validatePackage(pkg);
 	const sheet = resolveSheet(pkg, sheetName);
 	const worksheet = rootObject(parseXml(pkg[sheet.part], sheet.part), "worksheet", sheet.part);
 	const used = actualUsedRange(worksheet);
@@ -873,22 +874,27 @@ function throwIfAborted(signal?: AbortSignal): void {
 	if (signal?.aborted) throw new Error("XLSX operation aborted");
 }
 
-async function writePackageAtomically(
+async function validateAndPublishPackage(
 	pkg: Package,
-	output: string,
-	validate: (path: string) => Promise<void>,
+	output: string | undefined,
+	validate: (candidate: Package) => void,
 	signal?: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
+	validate(pkg);
+	throwIfAborted(signal);
+	if (output === undefined) return false;
+
 	const temporary = join(dirname(output), `.${output.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
 	await mkdir(dirname(output), { recursive: true });
 	try {
 		await writeFile(temporary, packOfficePackage(pkg));
-		await validate(temporary);
+		validate(await load(temporary));
 		throwIfAborted(signal);
 		await rename(temporary, output);
 	} finally {
 		await rm(temporary, { force: true });
 	}
+	return true;
 }
 
 export async function fillXlsxFromCsv(
@@ -989,21 +995,13 @@ export async function fillXlsxFromCsv(
 	syncRows(worksheet, existingRows, prefix);
 	updateDimension(worksheet, prefix);
 	pkg[sheet.part] = serializeXml(worksheetDocument);
-	validatePackage(pkg);
-	validateFilledPackage(pkg, sheet.name, destination, rows, mappedColumns, mode);
-	throwIfAborted(options.signal);
-	if (options.dryRun) return result;
-	await writePackageAtomically(
+	result.written = await validateAndPublishPackage(
 		pkg,
-		output,
-		async (temporary) => {
-			const candidate = await load(temporary);
-			validatePackage(candidate);
-			validateFilledPackage(candidate, sheet.name, destination, rows, mappedColumns, mode);
-		},
+		options.dryRun ? undefined : output,
+		(candidate) =>
+			validateFilledPackage(candidate, sheet.name, destination, rows, mappedColumns, mode),
 		options.signal,
 	);
-	result.written = true;
 	return result;
 }
 
@@ -1277,10 +1275,12 @@ function styleSatisfies(styles: XmlObject, styleIndex: number, patch: XlsxPatchS
 
 function validatePatchedSheet(
 	pkg: Package,
-	sheet: ResolvedSheet,
+	sheetName: string,
 	range: CellRange,
 	patch: XlsxPatchSet,
 ): void {
+	validatePackage(pkg);
+	const sheet = resolveSheet(pkg, sheetName);
 	const worksheet = rootObject(parseXml(pkg[sheet.part], sheet.part), "worksheet", sheet.part);
 	const rows = rowsByNumber(
 		worksheet,
@@ -1978,15 +1978,12 @@ export async function patchXlsxFormulaSheets(
 			}
 		}
 	};
-	validate(pkg);
-	throwIfAborted(signal);
-	if (!dryRun)
-		await writePackageAtomically(
-			pkg,
-			canonicalOutput,
-			async (temporary) => validate(await load(temporary)),
-			signal,
-		);
+	const written = await validateAndPublishPackage(
+		pkg,
+		dryRun ? undefined : canonicalOutput,
+		validate,
+		signal,
+	);
 	return {
 		sheets: plans.map(({ sheet, targets }) => ({
 			sheet: sheet.name,
@@ -1997,7 +1994,7 @@ export async function patchXlsxFormulaSheets(
 		changedParts: changedParts.sort(),
 		output,
 		wouldWrite: true,
-		written: !dryRun,
+		written,
 		warnings: [
 			"Other formula cached values are unchanged; stale cache possible until recalculation. No formula evaluation was performed.",
 		],
@@ -2172,23 +2169,19 @@ export async function recalculateXlsx(
 			}
 		}
 	};
-	validate(pkg);
-	throwIfAborted(signal);
-	const written = !dryRun && formulaCount > 0;
-	if (written) {
-		await writePackageAtomically(
-			pkg,
-			canonicalOutput,
-			async (temporary) => validate(await load(temporary)),
-			signal,
-		);
-	}
+	const wouldWrite = formulaCount > 0;
+	const written = await validateAndPublishPackage(
+		pkg,
+		wouldWrite && !dryRun ? canonicalOutput : undefined,
+		validate,
+		signal,
+	);
 	return {
 		sheets,
 		formulaCount,
 		changedParts: changedParts.sort(),
 		output,
-		wouldWrite: formulaCount > 0,
+		wouldWrite,
 		written,
 		warnings: [
 			"Cached formula results were calculated by LibreOffice, not Microsoft Excel; function support, locale and volatile functions can differ.",
@@ -2282,21 +2275,11 @@ export async function patchXlsx(
 	updateDimension(worksheet, xmlPrefix(worksheetDocument, "worksheet"));
 	pkg[sheet.part] = serializeXml(worksheetDocument);
 	if (stylesDocument) pkg["xl/styles.xml"] = serializeXml(stylesDocument);
-	validatePackage(pkg);
-	validatePatchedSheet(pkg, sheet, range, patch.patches);
-	throwIfAborted(signal);
-	if (dryRun) return result;
-	await writePackageAtomically(
+	result.written = await validateAndPublishPackage(
 		pkg,
-		output,
-		async (temporary) => {
-			const candidate = await load(temporary);
-			validatePackage(candidate);
-			const candidateSheet = resolveSheet(candidate, sheet.name);
-			validatePatchedSheet(candidate, candidateSheet, range, patch.patches);
-		},
+		dryRun ? undefined : output,
+		(candidate) => validatePatchedSheet(candidate, sheet.name, range, patch.patches),
 		signal,
 	);
-	result.written = true;
 	return result;
 }

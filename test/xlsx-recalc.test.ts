@@ -158,6 +158,41 @@ test("dry run validates recalculation without writing", { skip, timeout: 300_000
 	}
 });
 
+test("formula-free recalculation leaves existing output untouched", {
+	skip,
+	timeout: 300_000,
+}, async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-filler-recalc-empty-"));
+	try {
+		const input = join(dir, "input.xlsx");
+		const output = join(dir, "output.xlsx");
+		const encoder = new TextEncoder();
+		await writeFile(
+			input,
+			workbook({
+				"xl/worksheets/sheet1.xml": encoder.encode(SHEET1.replace(/<f>.*?<\/f>/g, "")),
+				"xl/worksheets/sheet2.xml": encoder.encode(SHEET2.replace(/<f>.*?<\/f>/g, "")),
+			}),
+		);
+		await writeFile(output, "prior output");
+		const { details } = await executeFiller(
+			{ format: "xlsx", action: "patch", path: input, output, xlsx_recalculate: true },
+			dir,
+		);
+		const { sheets, formulaCount, changedParts, wouldWrite, written } = details as Record<
+			string,
+			unknown
+		>;
+		assert.deepEqual(
+			{ sheets, formulaCount, changedParts, wouldWrite, written },
+			{ sheets: [], formulaCount: 0, changedParts: [], wouldWrite: false, written: false },
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test("recalculation refuses external links, same-path output and bad arguments", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-filler-recalc-refuse-"));
 	try {

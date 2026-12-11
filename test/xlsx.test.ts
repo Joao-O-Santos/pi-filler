@@ -346,6 +346,23 @@ test("CSV dry runs validate the same mutation as real writes", async () => {
 	assert.equal(dry.changedParts[0], real.changedParts[0]);
 });
 
+test("rejects invalid serialized XLSX values before publication, including dry runs", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-xlsx-invalid-output-"));
+	const input = join(directory, "input.xlsx");
+	const output = join(directory, "output.xlsx");
+	const csv = join(directory, "source.csv");
+	await writeXlsxFixture(input);
+	await writeFile(csv, `heading\n${SECRET}\u0001\n`);
+	await writeFile(output, "prior output");
+	for (const dryRun of [false, true]) {
+		await assert.rejects(
+			fillXlsxFromCsv(input, csv, output, { sheet: "Results", startCell: "D2", dryRun }),
+			{ message: "Invalid XML in XLSX package part" },
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+	}
+});
+
 test("preserves extLst ordering and XML Schema row style inheritance", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-xlsx-order-"));
 	const input = join(directory, "input.xlsx");
