@@ -8,6 +8,11 @@
   required clean/markup visibility. LibreOffice remains the default;
   backend failures never switch renderers.
 
+### Fixed
+
+- Recheck PDF export destination paths before publication, and report
+  temporary-file cleanup failures even when export fails.
+
 ## 0.7.0 --- 2026-12-10
 
 ### Added

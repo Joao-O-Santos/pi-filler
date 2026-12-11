@@ -405,16 +405,21 @@ at most 128 MiB for validation.
 Both backends use a private temporary directory and neutral filenames;
 LibreOffice also isolates its profile. Backend diagnostics and parser
 errors are not returned. Zero exit status without a regular PDF that
-loads and has at least one page is a failure. Cancellation is checked
-before publishing by rename from a private temporary directory beside
-the destination. Temporary files are cleaned on exit. Results return
-output path, page count, backend name/version, and `wordcraftReview` for
-WordCraft, not page images or document contents. Exported PDFs,
-including XLSX print pages and WordCraft markup, can contain sensitive
-contents. Trusted local inputs and executables are required; conversion
-is not a sandbox. Use PDF rendering for a separate visual check. No
-automatic orphan/overflow detection, visual comparison, or Microsoft
-Office equivalence is implied by validation.
+loads and has at least one page is a failure. Export resolves the source
+and destination directory (or its existing ancestors) before conversion.
+It rechecks the directory resolution and distinct paths before renaming
+from a private temporary directory beside the resolved destination.
+These checks are not a lock against concurrent filesystem changes.
+Cancellation is checked before the rename. Cleanup is attempted on exit;
+a failure adds a path-free warning to the result or error. Results
+return output path, page count, backend name/version, warnings, and
+`wordcraftReview` for WordCraft, not page images or document contents.
+Exported PDFs, including XLSX print pages and WordCraft markup, can
+contain sensitive contents. Trusted local inputs, directories and
+executables are required; conversion is not a sandbox. Use PDF rendering
+for a separate visual check. No automatic orphan/overflow detection,
+visual comparison, or Microsoft Office equivalence is implied by
+validation.
 
 ## DOCX tracked replacement
 

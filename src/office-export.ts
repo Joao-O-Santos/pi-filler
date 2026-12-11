@@ -4,13 +4,14 @@ import {
 	mkdir,
 	mkdtemp,
 	readFile,
+	realpath,
 	rename,
 	rm,
 	stat,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { distinct } from "./docx-package.js";
@@ -22,6 +23,18 @@ interface ExportOptions extends RunCommandOptions {
 }
 
 const WORDCRAFT_MAX_PDF_BYTES = 128 * 1024 * 1024;
+const CLEANUP_WARNING = "Temporary-file cleanup failed; private files may remain.";
+
+// Resolve the existing ancestors without creating output directories on conversion failure.
+async function canonicalDirectory(path: string): Promise<string> {
+	try {
+		return await realpath(path);
+	} catch (error) {
+		const parent = dirname(path);
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === path) throw error;
+		return join(await canonicalDirectory(parent), basename(path));
+	}
+}
 
 export async function exportOfficePdf(
 	inputPath: string,
@@ -50,13 +63,17 @@ export async function exportOfficePdf(
 	const executable = wordcraft ? "wordcraft-cli" : "libreoffice";
 	let temporary: string | undefined;
 	let publicationDir: string | undefined;
-	let backendVersion: string;
-	let pageCount: number;
-	let cleanupFailed: boolean;
+	let backendVersion = "";
+	let pageCount = 0;
+	let exportError: Error | undefined;
 	let failure = "PDF export requires accessible, distinct input and output paths";
 	try {
 		if (options.signal?.aborted) throw new Error();
-		await distinct(output, [input]);
+		const source = await realpath(input);
+		const outputDir = dirname(output);
+		const targetDir = await canonicalDirectory(outputDir);
+		const destination = join(targetDir, basename(output));
+		await distinct(destination, [input, source]);
 		failure = "Could not create PDF export staging directory";
 		temporary = await mkdtemp(join(tmpdir(), "pi-filler-export-"));
 		const env = wordcraft ? { ...(options.env ?? process.env) } : options.env;
@@ -85,8 +102,8 @@ export async function exportOfficePdf(
 		const staged = join(temporary, `source${extension}`);
 		const product = join(temporary, "source.pdf");
 		failure = "Could not stage PDF export input";
-		if (!(await stat(input)).isFile()) throw new Error();
-		await copyFile(input, staged);
+		if (!(await stat(source)).isFile()) throw new Error();
+		await copyFile(source, staged);
 		const args = wordcraft
 			? ["convert", staged, product, "--strict", ...(review === "markup" ? ["--markup"] : [])]
 			: [
@@ -123,30 +140,42 @@ export async function exportOfficePdf(
 		pageCount = pdf.getPageCount();
 		if (pageCount < 1) throw new Error();
 		options.signal?.throwIfAborted();
+		failure = "PDF export output directory changed or became inaccessible";
+		if ((await canonicalDirectory(outputDir)) !== targetDir) throw new Error();
 		failure = "Could not publish PDF export output";
-		await mkdir(dirname(output), { recursive: true });
-		publicationDir = await mkdtemp(join(dirname(output), ".pi-filler-"));
+		await mkdir(targetDir, { recursive: true });
+		publicationDir = await mkdtemp(join(targetDir, ".pi-filler-"));
 		const sibling = join(publicationDir, "export.pdf");
 		await writeFile(sibling, bytes, { mode: 0o600 });
+		failure = "PDF export output directory changed or became inaccessible";
+		if ((await realpath(outputDir)) !== targetDir) throw new Error();
+		failure = "PDF export requires accessible, distinct input and output paths";
+		await distinct(destination, [input, source]);
 		options.signal?.throwIfAborted();
-		await rename(sibling, output);
+		failure = "Could not publish PDF export output";
+		await rename(sibling, destination);
 	} catch (error) {
-		if (options.signal?.aborted) throw new Error("PDF export aborted");
-		if (error instanceof MissingExecutableError) throw error;
 		// Diagnostics and parser errors can contain document content or local paths.
-		throw new Error(failure);
-	} finally {
-		const cleanup = await Promise.allSettled(
-			[temporary, publicationDir].flatMap((dir) =>
-				dir ? [rm(dir, { recursive: true, force: true })] : [],
-			),
-		);
-		cleanupFailed = cleanup.some(({ status }) => status === "rejected");
+		exportError = options.signal?.aborted
+			? new Error("PDF export aborted")
+			: error instanceof MissingExecutableError
+				? error
+				: new Error(failure);
+	}
+	const cleanup = await Promise.allSettled(
+		[temporary, publicationDir].flatMap((dir) =>
+			dir ? [rm(dir, { recursive: true, force: true })] : [],
+		),
+	);
+	const cleanupFailed = cleanup.some(({ status }) => status === "rejected");
+	if (exportError) {
+		if (cleanupFailed) throw new Error(`${exportError.message} (${CLEANUP_WARNING})`);
+		throw exportError;
 	}
 	const warnings = [
 		`${name} rendering is not Microsoft Office layout equivalence. Page count does not detect orphaned blocks or overflow; inspect page images.`,
 	];
-	if (cleanupFailed) warnings.push("PDF published, but temporary-file cleanup failed.");
+	if (cleanupFailed) warnings.push(`PDF published. ${CLEANUP_WARNING}`);
 	return {
 		output,
 		pageCount,

@@ -46,6 +46,7 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	} as never);
 	for (const requirement of [
 		/action export.*export_backend: wordcraft.*wordcraft_review: clean.*markup.*No fallback/,
+		/action export.*trusted, stable destination directory.*Cleanup failure.*private temporary files may remain/,
 		/docx_compose/,
 		/docx_layout/,
 		/240ths/,

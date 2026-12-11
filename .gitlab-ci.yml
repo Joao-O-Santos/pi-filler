@@ -28,6 +28,19 @@ verify:
   script:
     - make verify
 
+verify-wordcraft:
+  stage: verify
+  variables:
+    PI_FILLER_REQUIRE_WORDCRAFT: "1"
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-dejavu-core fonts-liberation poppler-utils
+    - npm install
+    - node scripts/install-latest-pandoc.mjs
+    - node scripts/install-latest-wordcraft.mjs /usr/local/bin/wordcraft-cli
+  script:
+    - node --import tsx --test --test-name-pattern='^real WordCraft strict DOCX export' test/wordcraft-export.test.ts
+
 pages:
   stage: pages
   needs: [verify]
@@ -45,7 +58,7 @@ pages:
 publish-npm:
   extends: .verify-tools
   stage: release
-  needs: [verify]
+  needs: [verify, verify-wordcraft]
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
   id_tokens:

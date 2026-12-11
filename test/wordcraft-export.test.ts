@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import fs, {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
@@ -53,6 +65,10 @@ else if (mode === 'symlink') fs.symlinkSync(${JSON.stringify(pdfPath)}, args[2])
 else if (mode === 'oversized') fs.closeSync(fs.openSync(args[2], 'w')), fs.truncateSync(args[2], 129 * 1024 * 1024);
 else if (mode === 'badPdf') fs.writeFileSync(args[2], 'synthetic private diagnostics');
 else if (mode !== 'missingPdf') fs.copyFileSync(${JSON.stringify(pdfPath)}, args[2]);
+if (mode === 'retarget') {
+  fs.symlinkSync(process.env.TEST_NEW_TARGET, process.env.TEST_LINK + '.next', 'dir');
+  fs.renameSync(process.env.TEST_LINK + '.next', process.env.TEST_LINK);
+}
 if (mode === 'strict') {
   console.error('synthetic private diagnostics');
   process.exit(3);
@@ -194,16 +210,93 @@ test("WordCraft failures are private, never fall back, and preserve the source a
 	assert.ok(!(await readdir(dir)).some((name) => name.startsWith(".pi-filler")));
 });
 
+test("PDF export reports cleanup failure without hiding the outcome or leaking diagnostics", async (t) => {
+	const { dir, input, output } = await fake(t);
+	const remove = rm;
+	const leaked: string[] = [];
+	const rejectCleanup: typeof rm = async (path, options) => {
+		const file = String(path);
+		if (/^(pi-filler-export-|\.pi-filler-)/.test(basename(file))) {
+			leaked.push(file);
+			throw new Error(`synthetic private diagnostics: ${file}`);
+		}
+		return remove(path, options);
+	};
+	const mock = t.mock.method(fs, "rm", rejectCleanup);
+	syncBuiltinESMExports();
+	t.after(async () => {
+		mock.mock.restore();
+		syncBuiltinESMExports();
+		for (const path of leaked) await remove(path, { recursive: true, force: true });
+	});
+	const options = { backend: "wordcraft", wordcraftReview: "clean", env: { PATH: dir } } as const;
+	await assert.rejects(
+		exportOfficePdf(input, output, { ...options, env: { PATH: dir, TEST_MODE: "failure" } }),
+		(error: Error) => {
+			assert.match(error.message, /WordCraft PDF conversion failed \(exit 1\)/);
+			assert.match(error.message, /cleanup failed.*private files may remain/i);
+			assert.doesNotMatch(error.message, /synthetic private|pi-filler-export-/);
+			return true;
+		},
+	);
+	assert.equal(await readFile(output, "utf8"), "prior output");
+	assert.equal(leaked.length, 1);
+	assert.ok((await readdir(leaked[0])).includes("source.docx"));
+
+	const blocked = join(dir, "blocked.pdf");
+	await mkdir(blocked);
+	await assert.rejects(exportOfficePdf(input, blocked, options), {
+		message: /Could not publish PDF export output.*cleanup failed/,
+	});
+	assert.equal(leaked.length, 3);
+	const publicationDir = leaked.find((path) => basename(path).startsWith(".pi-filler-"));
+	assert.ok(publicationDir);
+	assert.deepEqual(await readdir(publicationDir), ["export.pdf"]);
+
+	const result = await exportOfficePdf(input, output, options);
+	assert.ok(result.warnings.some((warning) => /published.*cleanup failed/.test(warning)));
+	assert.equal(leaked.length, 5);
+	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 1);
+});
+
+test("PDF export refuses a destination symlink retargeted while the renderer runs", async (t) => {
+	const { dir, input } = await fake(t);
+	const original = join(dir, "original");
+	const alternate = join(dir, "alternate");
+	const link = join(dir, "destination");
+	await mkdir(original);
+	await mkdir(alternate);
+	await symlink(original, link, "dir");
+	const output = join(link, "nested", "export.pdf");
+	const options = { backend: "wordcraft", wordcraftReview: "clean" } as const;
+	await assert.rejects(
+		exportOfficePdf(input, output, {
+			...options,
+			env: { PATH: dir, TEST_MODE: "retarget", TEST_LINK: link, TEST_NEW_TARGET: alternate },
+		}),
+		/output directory changed/i,
+	);
+	assert.deepEqual(await readdir(alternate), []);
+	assert.deepEqual(await readdir(original), []);
+	assert.equal(await readFile(input, "utf8"), "synthetic private content");
+
+	const result = await exportOfficePdf(input, output, { ...options, env: { PATH: dir } });
+	assert.equal(result.output, output);
+	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 1);
+});
+
 test("real WordCraft strict DOCX export honors review visibility on synthetic markup", async (t) => {
 	for (const executable of ["wordcraft-cli", "pandoc", "pdftotext"]) {
 		const probe = spawnSync(executable, [executable === "pdftotext" ? "-v" : "--version"], {
 			timeout: 5000,
 		});
 		if (probe.error && "code" in probe.error && probe.error.code === "ENOENT") {
+			if (process.env.PI_FILLER_REQUIRE_WORDCRAFT === "1") throw probe.error;
 			t.skip(`${executable} unavailable`);
 			return;
 		}
-		assert.equal(probe.status, 0);
+		assert.ifError(probe.error);
+		assert.equal(probe.status, 0, `${executable} probe failed`);
 	}
 	const dir = await directory(t);
 	const md = join(dir, "example.md");

@@ -416,11 +416,17 @@ diagnostics and document contents. WordCraft's subprocess calls each
 have a 30-second timeout and a 64 KiB output buffer per stream, and its
 PDF is limited to 128 MiB for validation. The PDF must load and contain
 at least one page before atomic replacement. Backend failure or
-cancellation before publication leaves an existing output intact.
-Results return `output`, `pageCount`, backend name/version, and
-`wordcraftReview` for a WordCraft export. Treat exported PDFs (including
-XLSX print pages) as sensitive as their inputs. Use only trusted local
-files and executables; staging is not sandboxing.
+cancellation before publication leaves an existing output intact. Export
+rechecks the destination directory and source/output separation before
+publishing. These checks are not a lock: use trusted directories and
+avoid concurrent moves or symlink changes.
+
+Results return `output`, `pageCount`, backend name/version, warnings,
+and `wordcraftReview` for a WordCraft export. If temporary-file cleanup
+fails, the result or error warns that private files may remain without
+exposing their paths. Treat exported PDFs (including XLSX print pages)
+as sensitive as their inputs. Use only trusted local files and
+executables; staging is not sandboxing.
 
 There is no `dry_run`, page selection, in-place export, or automatic
 renderer selection. No backend guarantees Microsoft Office fidelity or

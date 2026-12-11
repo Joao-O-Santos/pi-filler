@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T18:15:40.095Z",
+  "confirmedAt": "2026-12-11T18:23:38.825Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:50f6dc6ef99d1d00f152ce7a57d91e7746f5829ab7cc294d952ef55e4aede9c6",
+      "fingerprint": "sha256:5d12ed2919aea067fdc05fddeceac3c334cf5faaa7952fbb27983306c9d7745e",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T18:15:40.095Z",
-        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
+        "at": "2026-12-11T18:23:38.825Z",
+        "reason": "Verified PDF export cleanup and destination checks, with synthetic regressions and targeted GitLab coverage. make verify: 253 passed, 1 skipped (docxquisite unavailable); make site and the targeted test with the checksum-verified latest WordCraft CLI passed locally."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:fef77e1979c2411bb2f187b6f47dd0c7e90bb9e0c09d726621068e649985569b",
+      "fingerprint": "sha256:ff9722d7224a82d1afc542f57a6ab5f9a22bf1a3ccd70d491a344750757b84dd",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:15:40.095Z",
-        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
+        "at": "2026-12-11T18:23:38.825Z",
+        "reason": "Reviewed both backends' shared destination rechecks and path-free cleanup warnings against implementation and regression tests; checks are not a filesystem lock."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:9d660509978d91607f51243260341f1a225c6c5e814025cfee740e3ba2319085",
+      "fingerprint": "sha256:ea227bc3b09ad294c51a5d602a5e464e2cb3f8fdec9ef3616c861c886ca8d850",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:15:40.095Z",
-        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
+        "at": "2026-12-11T18:23:38.825Z",
+        "reason": "Aligned the export results, cleanup warnings and stable-directory guidance with the implementation and model-facing prompt."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:15:40.095Z",
-        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
+        "at": "2026-12-11T18:23:38.825Z",
+        "reason": "Reviewed the project and architecture updates against agent guidance; no agent instruction changes needed."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:1f61a388df8efbfed0b0eff4fbc1ee27f8c1a9c188b3200ac3f0ebf084f04b53",
+      "fingerprint": "sha256:2ebd0d54c8424b4415df546d297af1fccb23e65cc1b71b5411954d879d5cb425",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:15:40.095Z",
-        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
+        "at": "2026-12-11T18:23:38.825Z",
+        "reason": "Recorded the two verified export fixes as unreleased changes."
       }
     }
   ]

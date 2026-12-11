@@ -253,10 +253,13 @@ entirely synthetic; private inputs and identifying paths are excluded.
 None for PDF comments. CI installs LibreOffice, Poppler, pdfgrep, and
 the docxquisite toolkit from its default branch for the verify and
 release jobs, so the real `pdftotext`, `pdfgrep`, and docxquisite tests
-run rather than skipping. The pages job installs only pandoc. Pipeline
-445b353 passed on GitLab. Possible PDF follow-ups, each needing an
-accepted decision first: popup display in real viewers, creating
-replies, and deleting comments.
+run rather than skipping. A separate verify job runs the synthetic
+WordCraft clean/markup export with the latest stable Linux CLI, checking
+its GitHub release digest before extraction. It fails if the real test
+cannot run. The pages job installs only pandoc. Pipeline 445b353 passed
+on GitLab. Possible PDF follow-ups, each needing an accepted decision
+first: popup display in real viewers, creating replies, and deleting
+comments.
 
 ## Previous action
 
@@ -280,6 +283,12 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+PDF export path and cleanup regressions failed on the previous code and
+passed after the fixes. `make verify` passed: 253 passed, one skipped
+(`docxquisite` unavailable). `make site` passed. The targeted CI test
+passed locally using the latest stable WordCraft (0.21.0, downloaded and
+SHA-256 verified) and Pandoc 3.14; GitLab was not run locally.
 
 WordCraft export passed `make verify`: 252 tests, 251 passed and one
 skipped (`docxquisite` unavailable on PATH). Coverage was 97.75% lines,
