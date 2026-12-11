@@ -125,6 +125,71 @@ test("export backend and review selection reject unsupported calls before file a
 	}
 });
 
+test("DOCX and PPTX share the optional core metadata contract", () => {
+	const { patches, pptx_patches } = fillerSchema.properties;
+	const metadata = patches.properties.metadata;
+	assert.deepEqual(metadata, pptx_patches.properties.metadata);
+	assert.deepEqual(JSON.parse(JSON.stringify(metadata)), {
+		type: "object",
+		properties: Object.fromEntries(
+			["title", "subject", "creator", "keywords", "description", "lastModifiedBy"].map((field) => [
+				field,
+				{ type: "string" },
+			]),
+		),
+		additionalProperties: false,
+		description: "Common docProps/core.xml metadata fields",
+		minProperties: 1,
+	});
+	assert.match(
+		JSON.stringify(patches.properties.clearCoreMetadata),
+		/not comment or revision authors/,
+	);
+	assert.match(
+		JSON.stringify(pptx_patches.properties.clearCoreMetadata),
+		/Clear common core metadata fields/,
+	);
+});
+
+test("DOCX and PPTX validate by operation before resolving paths", async () => {
+	for (const [fields, message] of [
+		[
+			{
+				format: "docx",
+				action: "read",
+				view: "formatting",
+				review_offset: 0,
+				track_changes: "all",
+			},
+			"DOCX read does not accept track_changes",
+		],
+		[
+			{
+				format: "docx",
+				action: "read",
+				view: "formatting",
+				review_offset: 0,
+				track_changes: undefined,
+			},
+			"DOCX read does not accept review_offset",
+		],
+		[
+			{ format: "pptx", action: "write", output: "out.pptx", dry_run: false },
+			"PPTX write does not accept dry_run",
+		],
+		[
+			{ format: "pptx", action: "search", query: "needle", track_changes: "all" },
+			"PPTX search does not accept track_changes",
+		],
+		[
+			{ format: "docx", action: "patch", output: "out.docx", tracked_replace: {}, dry_run: false },
+			"DOCX patch does not accept dry_run",
+		],
+	] as const) {
+		await assert.rejects(executeFiller({ ...fields, path: "@" } as never, "/"), { message });
+	}
+});
+
 test("document operations route structure, layout and composition through the tool", async (t) => {
 	const dir = await directory();
 	t.after(() => rm(dir, { recursive: true, force: true }));

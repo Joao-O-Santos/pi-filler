@@ -39,6 +39,22 @@ import {
 	type XlsxPatchSet,
 } from "./xlsx.js";
 
+const coreMetadataSchema = Type.Object(
+	{
+		title: Type.Optional(Type.String()),
+		subject: Type.Optional(Type.String()),
+		creator: Type.Optional(Type.String()),
+		keywords: Type.Optional(Type.String()),
+		description: Type.Optional(Type.String()),
+		lastModifiedBy: Type.Optional(Type.String()),
+	},
+	{
+		additionalProperties: false,
+		description: "Common docProps/core.xml metadata fields",
+		minProperties: 1,
+	},
+);
+
 const docxPatchesSchema = Type.Object(
 	{
 		page: Type.Optional(
@@ -111,23 +127,7 @@ const docxPatchesSchema = Type.Object(
 				},
 			),
 		),
-		metadata: Type.Optional(
-			Type.Object(
-				{
-					title: Type.Optional(Type.String()),
-					subject: Type.Optional(Type.String()),
-					creator: Type.Optional(Type.String()),
-					keywords: Type.Optional(Type.String()),
-					description: Type.Optional(Type.String()),
-					lastModifiedBy: Type.Optional(Type.String()),
-				},
-				{
-					additionalProperties: false,
-					description: "Common docProps/core.xml metadata fields",
-					minProperties: 1,
-				},
-			),
-		),
+		metadata: Type.Optional(coreMetadataSchema),
 		clearCoreMetadata: Type.Optional(
 			Type.Boolean({
 				description: "Clear common fields in docProps/core.xml; not comment or revision authors",
@@ -156,23 +156,7 @@ const pptxPatchesSchema = Type.Object(
 				},
 			),
 		),
-		metadata: Type.Optional(
-			Type.Object(
-				{
-					title: Type.Optional(Type.String()),
-					subject: Type.Optional(Type.String()),
-					creator: Type.Optional(Type.String()),
-					keywords: Type.Optional(Type.String()),
-					description: Type.Optional(Type.String()),
-					lastModifiedBy: Type.Optional(Type.String()),
-				},
-				{
-					additionalProperties: false,
-					description: "Common docProps/core.xml metadata fields",
-					minProperties: 1,
-				},
-			),
-		),
+		metadata: Type.Optional(coreMetadataSchema),
 		replaceText: Type.Optional(
 			Type.Array(
 				Type.Object(
@@ -551,6 +535,7 @@ export type FillerInput = Static<typeof fillerSchema>;
 
 type ControlField = Exclude<keyof FillerInput, "format" | "action" | "view" | "path">;
 
+// Keep first-error precedence independent of schema and request property order.
 const controlFields: ControlField[] = [
 	"output",
 	"export_backend",
@@ -653,41 +638,52 @@ function assertSupported(input: FillerInput): void {
 		assertParameters(input, ["output", "first_page", "last_page"]);
 		return;
 	}
-	if (input.format === "docx") {
+	if (input.format === "docx" || input.format === "pptx") {
+		const docx = input.format === "docx";
+		const format = docx ? "DOCX" : "PPTX";
 		if (input.action === "read") {
-			if (input.view === "structure") {
+			if (docx && input.view === "structure") {
 				assertParameters(input, ["structure_part", "structure_offset", "structure_limit"]);
 				return;
 			}
-			if (input.view === "review") {
+			if (docx && input.view === "review") {
 				assertParameters(input, ["review_offset", "review_limit"]);
 				return;
 			}
 			if (input.view !== "text" && input.view !== "formatting") {
+				const views = docx ? ", view=structure, view=review" : "";
 				throw new Error(
-					"DOCX read requires view=text, view=formatting, view=structure, view=review, or view=image",
+					`${format} read requires view=text, view=formatting${views}, or view=image`,
 				);
 			}
-			assertParameters(input, input.view === "text" ? ["track_changes"] : []);
+			assertParameters(input, docx && input.view === "text" ? ["track_changes"] : []);
 			return;
 		}
 		if (input.action === "search") {
 			if (input.view !== undefined && input.view !== "text") {
-				throw new Error("DOCX search requires view=text or no view");
+				throw new Error(`${format} search requires view=text or no view`);
 			}
-			if (!input.query) throw new Error("DOCX search requires query");
-			assertParameters(input, ["query", "ignore_case", "track_changes"]);
+			if (!input.query) throw new Error(`${format} search requires query`);
+			assertParameters(
+				input,
+				docx ? ["query", "ignore_case", "track_changes"] : ["query", "ignore_case"],
+			);
 			return;
 		}
-		if (input.action === "write") {
-			if (input.view !== undefined || !input.output) {
-				throw new Error("DOCX write requires output and does not accept view");
-			}
-			assertParameters(input, ["output", "reference_docx"]);
-			return;
-		}
+		const writing = input.action === "write";
 		if (input.view !== undefined || !input.output) {
-			throw new Error("DOCX patch requires output and does not accept view");
+			throw new Error(
+				`${format} ${writing ? "write" : "patch"} requires output and does not accept view`,
+			);
+		}
+		if (writing) {
+			assertParameters(input, ["output", docx ? "reference_docx" : "reference_pptx"]);
+			return;
+		}
+		if (!docx) {
+			if (input.pptx_patches === undefined) throw new Error("PPTX patch requires pptx_patches");
+			assertParameters(input, ["output", "pptx_patches", "dry_run", "overwrite_original"]);
+			return;
 		}
 		if (
 			[input.patches, input.tracked_replace, input.docx_layout].filter(
@@ -706,37 +702,6 @@ function assertSupported(input: FillerInput): void {
 		} else {
 			assertParameters(input, ["output", "patches", "dry_run", "overwrite_original"]);
 		}
-		return;
-	}
-
-	if (input.format === "pptx") {
-		if (input.action === "read") {
-			if (input.view !== "text" && input.view !== "formatting") {
-				throw new Error("PPTX read requires view=text, view=formatting, or view=image");
-			}
-			assertParameters(input, []);
-			return;
-		}
-		if (input.action === "search") {
-			if (input.view !== undefined && input.view !== "text") {
-				throw new Error("PPTX search requires view=text or no view");
-			}
-			if (!input.query) throw new Error("PPTX search requires query");
-			assertParameters(input, ["query", "ignore_case"]);
-			return;
-		}
-		if (input.action === "write") {
-			if (input.view !== undefined || !input.output) {
-				throw new Error("PPTX write requires output and does not accept view");
-			}
-			assertParameters(input, ["output", "reference_pptx"]);
-			return;
-		}
-		if (input.view !== undefined || !input.output) {
-			throw new Error("PPTX patch requires output and does not accept view");
-		}
-		if (input.pptx_patches === undefined) throw new Error("PPTX patch requires pptx_patches");
-		assertParameters(input, ["output", "pptx_patches", "dry_run", "overwrite_original"]);
 		return;
 	}
 
@@ -849,6 +814,10 @@ export interface FillerResult {
 	details: Record<string, unknown>;
 }
 
+function jsonResult(result: object): FillerResult {
+	return { text: JSON.stringify(result, null, 2), details: result as Record<string, unknown> };
+}
+
 export async function executeFiller(
 	input: FillerInput,
 	cwd: string,
@@ -917,8 +886,9 @@ export async function executeFiller(
 		}
 	}
 
-	if (input.format === "docx") {
-		if (input.action === "read" && input.view === "structure") {
+	if (input.format === "docx" || input.format === "pptx") {
+		const docx = input.format === "docx";
+		if (docx && input.action === "read" && input.view === "structure") {
 			const result = await inspectDocxLayout(
 				path,
 				input.structure_offset,
@@ -927,15 +897,7 @@ export async function executeFiller(
 			);
 			return { text: JSON.stringify(result, null, 2), details: { sha256: result.sha256 } };
 		}
-		if (input.action === "patch" && input.docx_layout !== undefined) {
-			const output = normalizePath(input.output ?? "", cwd);
-			const spec = input.docx_layout;
-			const result = await withFileMutationQueue(output, () =>
-				patchDocxLayout(path, output, spec, input.dry_run, input.overwrite_original),
-			);
-			return { text: JSON.stringify(result, null, 2), details: { ...result } };
-		}
-		if (input.action === "read" && input.view === "review") {
+		if (docx && input.action === "read" && input.view === "review") {
 			const review = await inspectDocxReview(path, input.review_offset, input.review_limit);
 			return {
 				text: JSON.stringify(review, null, 2),
@@ -947,81 +909,57 @@ export async function executeFiller(
 			};
 		}
 		if (input.action === "read" && input.view === "formatting") {
-			const formatting = await inspectDocx(path);
+			const formatting = await (docx ? inspectDocx : inspectPptx)(path);
 			return { text: JSON.stringify(formatting, null, 2), details: { formatting } };
 		}
 		if (input.action === "read") {
-			const result = await readDocxText(path, { signal, trackChanges: input.track_changes });
+			const result = docx
+				? await readDocxText(path, { signal, trackChanges: input.track_changes })
+				: await readPptxText(path, { signal });
 			return { text: result.text, details: { truncation: result.truncation } };
 		}
 		if (input.action === "search") {
-			const result = await searchDocx(path, input.query ?? "", {
-				trackChanges: input.track_changes,
+			const search = docx ? searchDocx : searchPptx;
+			const result = await search(path, input.query ?? "", {
 				ignoreCase: input.ignore_case,
 				signal,
+				...(docx ? { trackChanges: input.track_changes } : {}),
 			});
 			return {
 				text: result.text || "No matches found",
 				details: { matchCount: result.matchCount, truncation: result.truncation },
 			};
 		}
-		if (input.action === "patch") {
-			const output = normalizePath(input.output ?? "", cwd);
-			const result = await withFileMutationQueue(output, async () =>
-				input.tracked_replace !== undefined
-					? replaceTracked(
-							path,
-							output,
-							input.tracked_replace,
-							cwd,
-							signal,
-							input.overwrite_original === true,
-						)
-					: patchDocx(
-							path,
-							output,
-							input.patches as DocxPatchSet,
-							input.dry_run,
-							input.overwrite_original === true,
-						),
-			);
-			return {
-				text: JSON.stringify(result, null, 2),
-				details: result as unknown as Record<string, unknown>,
-			};
-		}
-
 		const output = normalizePath(input.output ?? "", cwd);
-		const referenceDocx = input.reference_docx
-			? normalizePath(input.reference_docx, cwd)
-			: undefined;
-		await withFileMutationQueue(output, () =>
-			writeDocx(path, output, { referenceDocx, signal, cwd: dirname(path) }),
-		);
-		return { text: `Wrote ${output}`, details: { output } };
-	}
-
-	if (input.format === "pptx") {
-		if (input.action === "read" && input.view === "formatting") {
-			const formatting = await inspectPptx(path);
-			return { text: JSON.stringify(formatting, null, 2), details: { formatting } };
-		}
-		if (input.action === "read") {
-			const result = await readPptxText(path, { signal });
-			return { text: result.text, details: { truncation: result.truncation } };
-		}
-		if (input.action === "search") {
-			const result = await searchPptx(path, input.query ?? "", {
-				ignoreCase: input.ignore_case,
-				signal,
-			});
-			return {
-				text: result.text || "No matches found",
-				details: { matchCount: result.matchCount, truncation: result.truncation },
-			};
-		}
 		if (input.action === "patch") {
-			const output = normalizePath(input.output ?? "", cwd);
+			if (docx && input.docx_layout !== undefined) {
+				const spec = input.docx_layout;
+				const result = await withFileMutationQueue(output, () =>
+					patchDocxLayout(path, output, spec, input.dry_run, input.overwrite_original),
+				);
+				return { text: JSON.stringify(result, null, 2), details: { ...result } };
+			}
+			if (docx) {
+				const result = await withFileMutationQueue(output, async () =>
+					input.tracked_replace !== undefined
+						? replaceTracked(
+								path,
+								output,
+								input.tracked_replace,
+								cwd,
+								signal,
+								input.overwrite_original === true,
+							)
+						: patchDocx(
+								path,
+								output,
+								input.patches as DocxPatchSet,
+								input.dry_run,
+								input.overwrite_original === true,
+							),
+				);
+				return jsonResult(result);
+			}
 			const result = await withFileMutationQueue(output, () =>
 				patchPptx(
 					path,
@@ -1031,29 +969,23 @@ export async function executeFiller(
 					input.overwrite_original === true,
 				),
 			);
-			return {
-				text: JSON.stringify(result, null, 2),
-				details: result as unknown as Record<string, unknown>,
-			};
+			return jsonResult(result);
 		}
 
-		const output = normalizePath(input.output ?? "", cwd);
-		const referencePptx = input.reference_pptx
-			? normalizePath(input.reference_pptx, cwd)
-			: undefined;
-		await withFileMutationQueue(output, () =>
-			writePptx(path, output, { referencePptx, signal, cwd: dirname(path) }),
-		);
+		const reference = docx ? input.reference_docx : input.reference_pptx;
+		const referencePath = reference ? normalizePath(reference, cwd) : undefined;
+		await withFileMutationQueue(output, () => {
+			const options = { signal, cwd: dirname(path) };
+			return docx
+				? writeDocx(path, output, { ...options, referenceDocx: referencePath })
+				: writePptx(path, output, { ...options, referencePptx: referencePath });
+		});
 		return { text: `Wrote ${output}`, details: { output } };
 	}
 
 	if (input.format === "xlsx") {
 		if (input.action === "read") {
-			const result = await inspectXlsxStructure(path);
-			return {
-				text: JSON.stringify(result, null, 2),
-				details: result as unknown as Record<string, unknown>,
-			};
+			return jsonResult(await inspectXlsxStructure(path));
 		}
 		const output = normalizePath(input.output ?? "", cwd);
 		if (input.action === "write") {
@@ -1070,10 +1002,7 @@ export async function executeFiller(
 					overwriteOriginal: input.overwrite_original === true,
 				}),
 			);
-			return {
-				text: JSON.stringify(result, null, 2),
-				details: result as unknown as Record<string, unknown>,
-			};
+			return jsonResult(result);
 		}
 		if (input.xlsx_recalculate !== undefined) {
 			const result = await withFileMutationQueue(output, () =>
@@ -1123,10 +1052,7 @@ export async function executeFiller(
 				input.overwrite_original === true,
 			),
 		);
-		return {
-			text: JSON.stringify(result, null, 2),
-			details: result as unknown as Record<string, unknown>,
-		};
+		return jsonResult(result);
 	}
 
 	if (input.action === "patch") {
@@ -1144,10 +1070,7 @@ export async function executeFiller(
 				{ signal },
 			),
 		);
-		return {
-			text: JSON.stringify(result, null, 2),
-			details: result as unknown as Record<string, unknown>,
-		};
+		return jsonResult(result);
 	}
 	if (input.action === "search") {
 		const result = await searchPdf(path, input.query ?? "", {
