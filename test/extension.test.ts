@@ -1,7 +1,7 @@
 // biome-ignore-all format: fixture-heavy regression tests preserve readable shell and XML literals
 
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -104,6 +104,21 @@ async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessE
 		},
 	};
 }
+
+test("output queue rejects symlink loops without exposing local paths", { skip: process.platform === "win32" }, async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-filler-queue-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const path = join(dir, "input.docx");
+	const output = join(dir, "output.docx");
+	await writeFixture(path);
+	const original = await readFile(path);
+	await symlink("output.docx", output);
+	const patch = { format: "docx", action: "patch", path: "input.docx", output: "output.docx", patches: { margins: { top: 1000 } } } as const;
+	await assert.rejects(executeFiller(patch, dir), { message: "Could not resolve output path for file mutation" });
+	assert.deepEqual(await readFile(path), original);
+	await rm(output);
+	assert.equal((await executeFiller(patch, dir)).details.written, true);
+});
 
 test("extension registers one self-describing filler tool", () => {
 	let registered:

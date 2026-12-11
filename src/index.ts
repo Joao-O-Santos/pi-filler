@@ -6,7 +6,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import {
 	DEFAULT_MAX_BYTES,
 	truncateHead,
-	withFileMutationQueue,
+	withFileMutationQueue as queueFileMutation,
 } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type DocxPatchSet, inspectDocx, inspectDocxReview, patchDocx } from "./docx.js";
@@ -816,6 +816,20 @@ export interface FillerResult {
 
 function jsonResult(result: object): FillerResult {
 	return { text: JSON.stringify(result, null, 2), details: result as Record<string, unknown> };
+}
+
+async function withFileMutationQueue<T>(output: string, mutate: () => Promise<T>): Promise<T> {
+	let started = false;
+	try {
+		return await queueFileMutation(output, () => {
+			started = true;
+			return mutate();
+		});
+	} catch (error) {
+		// Pi's queue can fail resolving the key before it calls the operation.
+		if (!started) throw new Error("Could not resolve output path for file mutation");
+		throw error;
+	}
 }
 
 export async function executeFiller(
