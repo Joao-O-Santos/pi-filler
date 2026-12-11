@@ -55,19 +55,11 @@ async function extractMarkdown(
 	return output.toString("utf8");
 }
 
-async function extractDocxMarkdown(path: string, options?: DocxReadOptions): Promise<string> {
-	return extractMarkdown(path, "docx", options);
-}
-
-async function extractPptxMarkdown(path: string, options?: RunCommandOptions): Promise<string> {
-	return extractMarkdown(path, "pptx", options);
-}
-
 export async function readDocxText(
 	path: string,
 	options?: DocxReadOptions,
 ): Promise<DocxTextResult> {
-	const truncation = truncateHead(await extractDocxMarkdown(path, options));
+	const truncation = truncateHead(await extractMarkdown(path, "docx", options));
 	return { text: truncation.content, truncation };
 }
 
@@ -87,14 +79,14 @@ export async function searchDocx(
 	query: string,
 	options: DocxReadOptions & { ignoreCase?: boolean } = {},
 ): Promise<DocxSearchResult> {
-	return searchMarkdown(await extractDocxMarkdown(path, options), query, options.ignoreCase);
+	return searchMarkdown(await extractMarkdown(path, "docx", options), query, options.ignoreCase);
 }
 
 export async function readPptxText(
 	path: string,
 	options?: RunCommandOptions,
 ): Promise<DocxTextResult> {
-	const truncation = truncateHead(await extractPptxMarkdown(path, options));
+	const truncation = truncateHead(await extractMarkdown(path, "pptx", options));
 	return { text: truncation.content, truncation };
 }
 
@@ -103,7 +95,7 @@ export async function searchPptx(
 	query: string,
 	options: RunCommandOptions & { ignoreCase?: boolean } = {},
 ): Promise<DocxSearchResult> {
-	return searchMarkdown(await extractPptxMarkdown(path, options), query, options.ignoreCase);
+	return searchMarkdown(await extractMarkdown(path, "pptx", options), query, options.ignoreCase);
 }
 
 export interface WriteDocxOptions extends RunCommandOptions {
@@ -114,21 +106,29 @@ export interface WritePptxOptions extends RunCommandOptions {
 	referencePptx?: string;
 }
 
-export async function writeDocx(
+async function writeMarkdown(
 	sourcePath: string,
 	outputPath: string,
-	options: WriteDocxOptions = {},
+	format: "docx" | "pptx",
+	reference: string | undefined,
+	options: RunCommandOptions,
 ): Promise<void> {
 	const source = resolve(sourcePath);
 	const output = resolve(outputPath);
-	if (source === output) throw new Error("DOCX write output must differ from input");
+	if (source === output)
+		throw new Error(`${format.toUpperCase()} write output must differ from input`);
 	const temporary = join(
 		dirname(output),
-		`.${output.split(/[\\/]/).pop() ?? "output.docx"}.${randomUUID()}.tmp`,
+		`.${output.split(/[\\/]/).pop() ?? `output.${format}`}.${randomUUID()}.tmp`,
 	);
 	await mkdir(dirname(output), { recursive: true });
-	const args = ["--from=markdown-smart", "--to=docx", "--output", temporary];
-	if (options.referenceDocx) args.push("--reference-doc", resolve(options.referenceDocx));
+	const args = [
+		format === "docx" ? "--from=markdown-smart" : "--from=gfm",
+		`--to=${format}`,
+		"--output",
+		temporary,
+	];
+	if (reference) args.push("--reference-doc", resolve(reference));
 	args.push(source);
 	try {
 		const result = await runCommand("pandoc", args, {
@@ -136,11 +136,19 @@ export async function writeDocx(
 			cwd: options.cwd ?? dirname(source),
 		});
 		if (result.code !== 0) throw commandError(result, "pandoc");
-		await inspectDocx(temporary);
+		await (format === "docx" ? inspectDocx(temporary) : inspectPptx(temporary));
 		await rename(temporary, output);
 	} finally {
 		await rm(temporary, { force: true });
 	}
+}
+
+export async function writeDocx(
+	sourcePath: string,
+	outputPath: string,
+	options: WriteDocxOptions = {},
+): Promise<void> {
+	return writeMarkdown(sourcePath, outputPath, "docx", options.referenceDocx, options);
 }
 
 export async function writePptx(
@@ -148,26 +156,5 @@ export async function writePptx(
 	outputPath: string,
 	options: WritePptxOptions = {},
 ): Promise<void> {
-	const source = resolve(sourcePath);
-	const output = resolve(outputPath);
-	if (source === output) throw new Error("PPTX write output must differ from input");
-	const temporary = join(
-		dirname(output),
-		`.${output.split(/[\\/]/).pop() ?? "output.pptx"}.${randomUUID()}.tmp`,
-	);
-	await mkdir(dirname(output), { recursive: true });
-	const args = ["--from=gfm", "--to=pptx", "--output", temporary];
-	if (options.referencePptx) args.push("--reference-doc", resolve(options.referencePptx));
-	args.push(source);
-	try {
-		const result = await runCommand("pandoc", args, {
-			...options,
-			cwd: options.cwd ?? dirname(source),
-		});
-		if (result.code !== 0) throw commandError(result, "pandoc");
-		await inspectPptx(temporary);
-		await rename(temporary, output);
-	} finally {
-		await rm(temporary, { force: true });
-	}
+	return writeMarkdown(sourcePath, outputPath, "pptx", options.referencePptx, options);
 }

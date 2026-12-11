@@ -1,7 +1,7 @@
 // biome-ignore-all format: fixture-heavy regression tests preserve readable XML literals
 
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -230,6 +230,25 @@ test("routes PPTX text reads, search, and Markdown writes through filler", async
 		if (originalArgs === undefined) delete process.env.PANDOC_ARGS;
 		else process.env.PANDOC_ARGS = originalArgs;
 	}
+});
+
+test("PPTX writes honor cwd and preserve output on invalid conversion", async (t) => {
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pptx-invalid-"));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const source = join(directory, "slides.md");
+	const output = join(directory, "output.pptx");
+	const cwdLog = join(directory, "cwd");
+	await writeFile(source, "# Slides\n");
+	await writeFile(output, "previous output");
+	await script(directory, "pandoc", 'pwd > "$CWD_LOG"; printf invalid > "$4"');
+	const env = { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}`, CWD_LOG: cwdLog };
+	for (const cwd of [undefined, tmpdir()]) {
+		await assert.rejects(() => writePptx(source, output, { env, cwd }), /Invalid PPTX ZIP/);
+		assert.equal(await readFile(cwdLog, "utf8"), `${cwd ?? directory}\n`);
+		assert.equal(await readFile(output, "utf8"), "previous output");
+		assert.deepEqual((await readdir(directory)).filter(name => name.endsWith(".tmp")), []);
+	}
+	await assert.rejects(() => writePptx(source, source, { env }), /PPTX write output must differ from input/);
 });
 
 async function exists(path: string): Promise<boolean> {
