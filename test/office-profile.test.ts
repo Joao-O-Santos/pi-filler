@@ -38,7 +38,10 @@ const out = args[args.indexOf('--outdir') + 1];
 if (path.dirname(profile) !== out || path.basename(profile) !== 'profile') throw Error('profile not private');
 fs.mkdirSync(profile);
 fs.appendFileSync(process.env.OFFICE_PROFILE_LOG, JSON.stringify({uri,profile,out})+'\\n');
-if (process.env.OFFICE_TEST_MODE === 'converter-fail') {console.error('converter fixture failure'); process.exit(44);}
+if (process.env.OFFICE_TEST_MODE === 'converter-fail') {
+	fs.writeSync(2, 'converter fixture failure: synthetic cell value\\n');
+	process.exit(44);
+}
 const input = args.at(-1);
 if (!fs.existsSync(input)) throw Error('missing source');
 fs.writeFileSync(path.join(out, path.basename(input, path.extname(input))+'.pdf'), 'temporary PDF');
@@ -48,7 +51,11 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 const pdf = args.find(a => a.endsWith('.pdf'));
 if (!pdf || fs.readFileSync(pdf,'utf8') !== 'temporary PDF') throw Error('missing converted PDF');
-if (process.env.OFFICE_TEST_MODE === 'render-fail') {console.error('renderer fixture failure'); process.exit(45);}
+if (['render-fail', 'render-signal'].includes(process.env.OFFICE_TEST_MODE)) {
+	fs.writeSync(2, 'renderer fixture failure: synthetic cell value\\n');
+	if (process.env.OFFICE_TEST_MODE === 'render-signal') process.kill(process.pid, 'SIGTERM');
+	process.exit(45);
+}
 fs.writeFileSync(args.at(-1)+'-1.png', 'page image');
 `,
 	})) {
@@ -77,7 +84,11 @@ test("concurrent office renders have unique encoded profiles and clean all tempo
 	await Promise.all(
 		formats.map(async (format) => {
 			const result = await executeFiller(input(format, directory), directory);
-			assert.deepEqual(result.details.files, [join(directory, `${format}-render-1.png`)]);
+			const image = join(directory, `${format}-render-1.png`);
+			assert.deepEqual(result, {
+				text: `Rendered 1 ${format === "pptx" ? "slide" : "page"} image:\n${image}`,
+				details: { files: [image] },
+			});
 			assert.equal(await readFile(input(format, directory).path, "utf8"), "source");
 		}),
 	);
@@ -109,6 +120,23 @@ for (const mode of ["converter-fail", "render-fail"] as const) {
 		const record = JSON.parse((await readFile(log, "utf8")).trim());
 		await assert.rejects(access(record.profile), { code: "ENOENT" });
 		await assert.rejects(access(record.out), { code: "ENOENT" });
+		assert.deepEqual(await readdir(scratch), []);
+	});
+}
+
+for (const [mode, message] of [
+	["converter-fail", "libreoffice exited with code 44"],
+	["render-fail", "pdftocairo exited with code 45"],
+	["render-signal", "Failed to run pdftocairo"],
+]) {
+	test(`XLSX ${mode} hides diagnostics and preserves prior output`, async (t) => {
+		const { directory, scratch } = await fixture(t, mode);
+		const request = input("xlsx", directory);
+		await writeFile(request.path, "source");
+		const image = `${request.output}-1.png`;
+		await writeFile(image, "previous image");
+		await assert.rejects(executeFiller(request, directory), { message });
+		assert.equal(await readFile(image, "utf8"), "previous image");
 		assert.deepEqual(await readdir(scratch), []);
 	});
 }

@@ -621,6 +621,14 @@ function assertParameters(input: FillerInput, allowed: readonly ControlField[]):
 	}
 }
 
+function isOfficeImageRead({ action, view, format }: FillerInput): boolean {
+	return (
+		action === "read" &&
+		view === "image" &&
+		(format === "docx" || format === "pptx" || format === "xlsx")
+	);
+}
+
 function assertSupported(input: FillerInput): void {
 	if (!input.path) throw new Error("path must not be empty");
 	if (input.action === "export") {
@@ -640,6 +648,11 @@ function assertSupported(input: FillerInput): void {
 		assertParameters(input, ["output", "docx_compose", "dry_run"]);
 		return;
 	}
+	if (isOfficeImageRead(input)) {
+		if (!input.output) throw new Error(`${input.format.toUpperCase()} image reads require output`);
+		assertParameters(input, ["output", "first_page", "last_page"]);
+		return;
+	}
 	if (input.format === "docx") {
 		if (input.action === "read") {
 			if (input.view === "structure") {
@@ -648,11 +661,6 @@ function assertSupported(input: FillerInput): void {
 			}
 			if (input.view === "review") {
 				assertParameters(input, ["review_offset", "review_limit"]);
-				return;
-			}
-			if (input.view === "image") {
-				if (!input.output) throw new Error("DOCX image reads require output");
-				assertParameters(input, ["output", "first_page", "last_page"]);
 				return;
 			}
 			if (input.view !== "text" && input.view !== "formatting") {
@@ -703,11 +711,6 @@ function assertSupported(input: FillerInput): void {
 
 	if (input.format === "pptx") {
 		if (input.action === "read") {
-			if (input.view === "image") {
-				if (!input.output) throw new Error("PPTX image reads require output");
-				assertParameters(input, ["output", "first_page", "last_page"]);
-				return;
-			}
 			if (input.view !== "text" && input.view !== "formatting") {
 				throw new Error("PPTX read requires view=text, view=formatting, or view=image");
 			}
@@ -739,11 +742,6 @@ function assertSupported(input: FillerInput): void {
 
 	if (input.format === "xlsx") {
 		if (input.action === "read") {
-			if (input.view === "image") {
-				if (!input.output) throw new Error("XLSX image reads require output");
-				assertParameters(input, ["output", "first_page", "last_page"]);
-				return;
-			}
 			if (input.view !== "structure")
 				throw new Error("XLSX read requires view=structure or view=image");
 			assertParameters(input, []);
@@ -886,6 +884,39 @@ export async function executeFiller(
 		return { text: JSON.stringify(result, null, 2), details: { ...result } };
 	}
 
+	if (isOfficeImageRead(input)) {
+		const output = normalizePath(input.output ?? "", cwd);
+		const temporary = await mkdtemp(join(tmpdir(), `pi-filler-${input.format}-`));
+		const options = { signal, hideErrorDiagnostics: input.format === "xlsx" };
+		try {
+			const converted = await runCommand(
+				"libreoffice",
+				[
+					`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
+					"--headless",
+					"--convert-to",
+					"pdf",
+					"--outdir",
+					temporary,
+					path,
+				],
+				{ ...options, cwd: temporary },
+			);
+			if (converted.code !== 0) throw commandError(converted, "libreoffice");
+			const pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
+			const files = await withFileMutationQueue(output, () =>
+				renderPdfPages(pdf, output, range, options),
+			);
+			const unit = input.format === "pptx" ? "slide" : "page";
+			return {
+				text: `Rendered ${files.length} ${unit} image${files.length === 1 ? "" : "s"}:\n${files.join("\n")}`,
+				details: { files },
+			};
+		} finally {
+			await rm(temporary, { recursive: true, force: true });
+		}
+	}
+
 	if (input.format === "docx") {
 		if (input.action === "read" && input.view === "structure") {
 			const result = await inspectDocxLayout(
@@ -918,36 +949,6 @@ export async function executeFiller(
 		if (input.action === "read" && input.view === "formatting") {
 			const formatting = await inspectDocx(path);
 			return { text: JSON.stringify(formatting, null, 2), details: { formatting } };
-		}
-		if (input.action === "read" && input.view === "image") {
-			const output = normalizePath(input.output ?? "", cwd);
-			const temporary = await mkdtemp(join(tmpdir(), "pi-filler-docx-"));
-			try {
-				const converted = await runCommand(
-					"libreoffice",
-					[
-						`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
-						"--headless",
-						"--convert-to",
-						"pdf",
-						"--outdir",
-						temporary,
-						path,
-					],
-					{ signal, cwd: temporary },
-				);
-				if (converted.code !== 0) throw commandError(converted, "libreoffice");
-				const pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
-				const result = await withFileMutationQueue(output, () =>
-					renderPdfPages(pdf, output, range, { signal }),
-				);
-				return {
-					text: `Rendered ${result.length} page image${result.length === 1 ? "" : "s"}:\n${result.join("\n")}`,
-					details: { files: result },
-				};
-			} finally {
-				await rm(temporary, { recursive: true, force: true });
-			}
 		}
 		if (input.action === "read") {
 			const result = await readDocxText(path, { signal, trackChanges: input.track_changes });
@@ -1006,36 +1007,6 @@ export async function executeFiller(
 			const formatting = await inspectPptx(path);
 			return { text: JSON.stringify(formatting, null, 2), details: { formatting } };
 		}
-		if (input.action === "read" && input.view === "image") {
-			const output = normalizePath(input.output ?? "", cwd);
-			const temporary = await mkdtemp(join(tmpdir(), "pi-filler-pptx-"));
-			try {
-				const converted = await runCommand(
-					"libreoffice",
-					[
-						`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
-						"--headless",
-						"--convert-to",
-						"pdf",
-						"--outdir",
-						temporary,
-						path,
-					],
-					{ signal, cwd: temporary },
-				);
-				if (converted.code !== 0) throw commandError(converted, "libreoffice");
-				const pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
-				const result = await withFileMutationQueue(output, () =>
-					renderPdfPages(pdf, output, range, { signal }),
-				);
-				return {
-					text: `Rendered ${result.length} slide image${result.length === 1 ? "" : "s"}:\n${result.join("\n")}`,
-					details: { files: result },
-				};
-			} finally {
-				await rm(temporary, { recursive: true, force: true });
-			}
-		}
 		if (input.action === "read") {
 			const result = await readPptxText(path, { signal });
 			return { text: result.text, details: { truncation: result.truncation } };
@@ -1080,36 +1051,6 @@ export async function executeFiller(
 
 	if (input.format === "xlsx") {
 		if (input.action === "read") {
-			if (input.view === "image") {
-				const output = normalizePath(input.output ?? "", cwd);
-				const temporary = await mkdtemp(join(tmpdir(), "pi-filler-xlsx-"));
-				try {
-					const converted = await runCommand(
-						"libreoffice",
-						[
-							`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
-							"--headless",
-							"--convert-to",
-							"pdf",
-							"--outdir",
-							temporary,
-							path,
-						],
-						{ signal, cwd: temporary },
-					);
-					if (converted.code !== 0) throw commandError(converted, "libreoffice");
-					const pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
-					const files = await withFileMutationQueue(output, () =>
-						renderPdfPages(pdf, output, range, { signal }),
-					);
-					return {
-						text: `Rendered ${files.length} page image${files.length === 1 ? "" : "s"}:\n${files.join("\n")}`,
-						details: { files },
-					};
-				} finally {
-					await rm(temporary, { recursive: true, force: true });
-				}
-			}
 			const result = await inspectXlsxStructure(path);
 			return {
 				text: JSON.stringify(result, null, 2),

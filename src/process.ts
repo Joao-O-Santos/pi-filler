@@ -26,6 +26,7 @@ export interface RunCommandOptions {
 	timeoutMs?: number;
 	maxBufferBytes?: number;
 	stdin?: string;
+	hideErrorDiagnostics?: boolean;
 }
 
 type ExecFailure = Error & {
@@ -88,10 +89,16 @@ export function runCommand(
 					return;
 				}
 				if (typeof failure.code === "number") {
-					resolve({ stdout, stderr, code: failure.code });
+					resolve({
+						stdout,
+						stderr: options.hideErrorDiagnostics ? Buffer.alloc(0) : stderr,
+						code: failure.code,
+					});
 					return;
 				}
-				reject(new Error(`Failed to run ${executable}: ${failure.message}`));
+				// execFile can embed child stderr in the message on signal exits.
+				const details = options.hideErrorDiagnostics ? "" : `: ${failure.message}`;
+				reject(new Error(`Failed to run ${executable}${details}`));
 			},
 		);
 		if (options.stdin !== undefined) {
