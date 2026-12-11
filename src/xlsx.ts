@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 import { parse as parseCsv } from "csv-parse/sync";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
 import { type OfficePackage, packOfficePackage, unpackOfficePackage } from "./ooxml.js";
-import { commandError, runCommand } from "./process.js";
+import { MissingExecutableError, runCommand } from "./process.js";
 
 const MAX_COLUMN = 16_384;
 const MAX_ROW = 1_048_576;
@@ -2037,8 +2037,21 @@ async function libreOfficeRecalculatedPackage(
 				input,
 			],
 			{ signal, cwd: temporary, timeoutMs: RECALC_TIMEOUT_MS },
-		);
-		if (converted.code !== 0) throw commandError(converted, "libreoffice");
+		).catch((error: unknown) => {
+			// Process diagnostics can include workbook content or local paths.
+			if (error instanceof MissingExecutableError) throw error;
+			if (error instanceof Error && error.message === "Operation aborted") throw error;
+			if (
+				error instanceof Error &&
+				error.message === `libreoffice timed out after ${RECALC_TIMEOUT_MS}ms`
+			) {
+				throw error;
+			}
+			throw new Error("Failed to run libreoffice for XLSX recalculation");
+		});
+		if (converted.code !== 0) {
+			throw new Error(`libreoffice exited with code ${converted.code} during XLSX recalculation`);
+		}
 		const bytes = await readFile(join(temporary, "out", "input.xlsx")).catch(() => {
 			throw new Error("LibreOffice did not produce a recalculated workbook");
 		});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -89,6 +89,47 @@ test("recalculation replaces stale caches for cross-sheet, text, boolean and err
 			digest,
 		);
 	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("recalculation suppresses LibreOffice failure diagnostics", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-filler-recalc-privacy-"));
+	const previousPath = process.env.PATH;
+	try {
+		const input = join(dir, "input.xlsx");
+		const output = join(dir, "output.xlsx");
+		const executable = join(dir, "libreoffice");
+		await writeFile(input, workbook());
+		await writeFile(output, "existing");
+		await writeFile(
+			executable,
+			"#!/bin/sh\necho 'SENTINEL =SECRET_FORMULA private-value /private/document.xlsx' >&2\necho SENTINEL_STDOUT\nexit 17\n",
+		);
+		await chmod(executable, 0o755);
+		process.env.PATH = dir;
+		await assert.rejects(
+			executeFiller(
+				{ format: "xlsx", action: "patch", path: input, output, xlsx_recalculate: true },
+				dir,
+			),
+			(error: Error) => {
+				assert.equal(error.message, "libreoffice exited with code 17 during XLSX recalculation");
+				return true;
+			},
+		);
+		assert.equal(await readFile(output, "utf8"), "existing");
+		await rm(executable);
+		await assert.rejects(
+			executeFiller(
+				{ format: "xlsx", action: "patch", path: input, output, xlsx_recalculate: true },
+				dir,
+			),
+			/Required executable "libreoffice" was not found/,
+		);
+	} finally {
+		if (previousPath === undefined) delete process.env.PATH;
+		else process.env.PATH = previousPath;
 		await rm(dir, { recursive: true, force: true });
 	}
 });
