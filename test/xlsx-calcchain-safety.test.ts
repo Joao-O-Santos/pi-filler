@@ -50,6 +50,35 @@ async function refuse(t: TestContext, parts: Parts, dry_run: boolean) {
 	assert.ok(error, "unsafe calculation-chain packaging must be refused");
 	assert.ok(!String(error).includes(secret), "error must not disclose formula contents");
 	assert.equal(await readFile(output, "utf8"), "previous output", "refusal must not publish");
+	return error;
+}
+
+const rewriteOnlyCases = [
+	["uniform prefix", (xml: string) => xml.replace(/<(\/?)(\w+)/g, "<$1p:$2").replace('xmlns="', 'xmlns:p="')],
+	["extra root attribute", (xml: string) => xml.replace(' xmlns=', ' Extra="1" xmlns=')],
+	["child namespace declaration", (xml: string) => xml.replace('<Relationship Id="sheet"', `<Relationship xmlns="${relns}" Id="sheet"`)],
+	["numeric character reference", (xml: string) => xml.replace('Note="original"', 'Note="or&#105;ginal"')],
+] as const;
+
+for (const [label, change] of rewriteOnlyCases) {
+	test(`keeps ${label} only when relationship metadata is not rebuilt`, async (t) => {
+		const parts = fixture();
+		// Use a nonessential, unrelated attribute for the numeric entity check.
+		const xml = dec(parts[rels]).replace('Id="sheet"', 'Id="sheet" Note="original"');
+		parts[rels] = enc(change(xml));
+		for (const dryRun of [false, true]) {
+			assert.match(String(await refuse(t, parts, dryRun)), /Unsupported XLSX calculation chain structure/);
+		}
+		delete parts["xl/calcChain.xml"];
+		parts[rels] = enc(dec(parts[rels]).replace(/<(?:p:)?Relationship Id="chain"[^>]*\/>/, ""));
+		parts[types] = enc(dec(parts[types]).replace(/<Override PartName="\/xl\/calcChain.xml"[^>]*\/>/, ""));
+		const { dir, path, output } = await setup(t, parts);
+		const before = await readFile(path);
+		const result = await executeFiller({ format: "xlsx", action: "patch", path, output, sheet: "Data", xlsx_formula: { cell: "A1", formula: `="${secret}"` } } as never, dir);
+		assert.ok(!JSON.stringify(result).includes(secret));
+		assert.deepEqual(await readFile(path), before);
+		assert.deepEqual(unzipSync(await readFile(output))[rels], parts[rels]);
+	});
 }
 
 for (const dry_run of [false, true]) {

@@ -169,11 +169,13 @@ function directObject(value: XmlObject | undefined, name: string): XmlObject | u
 	return isObject(candidate) ? candidate : undefined;
 }
 
+function childList(value: unknown): unknown[] {
+	return Array.isArray(value) ? value : [value];
+}
+
 function directObjects(value: XmlObject | undefined, name: string): XmlObject[] {
 	const key = directKey(value, name);
-	if (!key || !value) return [];
-	const child = value[key];
-	return (Array.isArray(child) ? child : [child]).filter(isObject);
+	return key && value ? childList(value[key]).filter(isObject) : [];
 }
 
 function elementName(parent: XmlObject, name: string, fallbackPrefix?: string): string {
@@ -326,7 +328,7 @@ function workbookSheets(pkg: Package): { sheets: ResolvedSheet[]; activeIndex: n
 	return { sheets, activeIndex: Number.isInteger(activeIndex) ? activeIndex : 0 };
 }
 
-function validatePackage(pkg: Package): void {
+function validatePackage(pkg: Package) {
 	for (const part of [
 		"[Content_Types].xml",
 		"_rels/.rels",
@@ -336,13 +338,14 @@ function validatePackage(pkg: Package): void {
 		parseXml(pkg[part], part);
 	}
 	validateRelationships(pkg);
-	const { sheets } = workbookSheets(pkg);
-	for (const sheet of sheets.filter((candidate) => candidate.worksheet)) {
+	const workbook = workbookSheets(pkg);
+	for (const sheet of workbook.sheets.filter((candidate) => candidate.worksheet)) {
 		rootObject(parseXml(pkg[sheet.part], sheet.part), "worksheet", sheet.part);
 	}
 	if (pkg["xl/styles.xml"]) {
 		rootObject(parseXml(pkg["xl/styles.xml"], "xl/styles.xml"), "styleSheet", "xl/styles.xml");
 	}
+	return workbook;
 }
 
 function resolveSheet(pkg: Package, name: string): ResolvedSheet {
@@ -752,8 +755,7 @@ function inspectSheet(pkg: Package, sheet: ResolvedSheet): XlsxSheetStructure {
 
 export async function inspectXlsxStructure(path: string): Promise<XlsxStructure> {
 	const pkg = await load(path);
-	validatePackage(pkg);
-	const workbook = workbookSheets(pkg);
+	const workbook = validatePackage(pkg);
 	return {
 		sheets: workbook.sheets.map((sheet) => sheet.name),
 		activeSheet: workbook.sheets[workbook.activeIndex]?.name ?? workbook.sheets[0]?.name ?? null,
@@ -1404,7 +1406,7 @@ function isLibreOfficeCalcExtension(value: unknown): boolean {
 
 // Only simple, uniformly named SpreadsheetML (plus the exact Calc extension)
 // can safely use the object builder. It loses mixed order and numeric entities.
-function assertFormulaEditableXml(bytes: Uint8Array): void {
+function parseFormulaEditableXml(bytes: Uint8Array): XmlObject {
 	let xml: string;
 	try {
 		xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -1476,6 +1478,7 @@ function assertFormulaEditableXml(bytes: Uint8Array): void {
 		}
 	};
 	visit(document[rootKey], {});
+	return document;
 }
 
 // The ordinary object parser groups repeated tags. Reject ambiguous singleton
@@ -1507,6 +1510,21 @@ function assertFormulaTree(value: unknown): void {
 	}
 }
 
+// Unlike directObjects, this must reject rather than skip scalar children.
+function formulaChildren(parent: XmlObject, name: string, kind: "row" | "cell"): XmlObject[] {
+	const key = directKey(parent, name);
+	const children = key ? childList(parent[key]) : [];
+	if (
+		Object.keys(parent).some(
+			(key) => !key.startsWith("@_") && ![name, "#text"].includes(localName(key)),
+		) ||
+		!children.every(isObject)
+	) {
+		throw new Error(`Ambiguous XLSX ${kind} structure`);
+	}
+	return children;
+}
+
 function validateFormulaWorksheet(worksheet: XmlObject): void {
 	assertFormulaTree(worksheet);
 	const dataKey = directKey(worksheet, "sheetData");
@@ -1514,39 +1532,16 @@ function validateFormulaWorksheet(worksheet: XmlObject): void {
 	if (!isObject(worksheet[dataKey]) && worksheet[dataKey] !== "") {
 		throw new Error("Ambiguous XLSX row structure");
 	}
-	const data = sheetData(worksheet);
-	if (
-		Object.keys(data).some(
-			(key) => !key.startsWith("@_") && !["row", "#text"].includes(localName(key)),
-		)
-	) {
-		throw new Error("Ambiguous XLSX row structure");
-	}
-	const rowKey = directKey(data, "row");
-	const rawRows = rowKey ? (Array.isArray(data[rowKey]) ? data[rowKey] : [data[rowKey]]) : [];
-	if ((rawRows as unknown[]).some((row) => !isObject(row)))
-		throw new Error("Ambiguous XLSX row structure");
 	let previousRow = 0;
-	for (const row of directObjects(data, "row")) {
+	for (const row of formulaChildren(sheetData(worksheet), "row", "row")) {
 		const reference = attr(row, "r") ?? "";
 		const number = Number(reference);
 		if (!/^[1-9]\d*$/.test(reference) || number <= previousRow || number > MAX_ROW) {
 			throw new Error("Ambiguous XLSX row structure");
 		}
 		previousRow = number;
-		if (
-			Object.keys(row).some(
-				(key) => !key.startsWith("@_") && !["c", "#text"].includes(localName(key)),
-			)
-		) {
-			throw new Error("Ambiguous XLSX cell structure");
-		}
-		const cellKey = directKey(row, "c");
-		const rawCells = cellKey ? (Array.isArray(row[cellKey]) ? row[cellKey] : [row[cellKey]]) : [];
-		if ((rawCells as unknown[]).some((cell) => !isObject(cell)))
-			throw new Error("Ambiguous XLSX cell structure");
 		let previousColumn = 0;
-		for (const cell of directObjects(row, "c")) {
+		for (const cell of formulaChildren(row, "c", "cell")) {
 			const address = parseCellAddress(attr(cell, "r") ?? "");
 			if (address.row !== number || address.column <= previousColumn) {
 				throw new Error("Ambiguous XLSX cell structure");
@@ -1577,38 +1572,55 @@ function validateFormulaWorksheet(worksheet: XmlObject): void {
 }
 
 // The object helpers select one spelling per local name. Require a uniform
-// element prefix and resolve every flat metadata child's namespace before use.
-function assertFormulaMetadata(
+// element prefix; rebuilding chain metadata additionally requires flat,
+// default-namespace XML with only literal unqualified child attributes.
+const CALC_CHAIN_ERROR = "Unsupported XLSX calculation chain structure";
+
+function formulaMetadataRoot(
 	document: XmlObject,
-	name: string,
-	namespace: string,
-	children: string[],
-): void {
+	name: "Relationships" | "Types",
+	rewrite = false,
+): XmlObject {
+	const namespace =
+		name === "Relationships"
+			? "http://schemas.openxmlformats.org/package/2006/relationships"
+			: "http://schemas.openxmlformats.org/package/2006/content-types";
+	const children = name === "Relationships" ? ["Relationship"] : ["Default", "Override"];
 	const fail = (): never => {
-		throw new Error("Unsupported XLSX package metadata namespace structure");
+		throw new Error(
+			rewrite ? CALC_CHAIN_ERROR : "Unsupported XLSX package metadata namespace structure",
+		);
 	};
-	const roots = Object.keys(document).filter((key) => key !== "?xml");
-	if (roots.length !== 1 || localName(roots[0]) !== name) fail();
-	const root = document[roots[0]];
-	if (!isObject(root)) {
-		throw new Error("Unsupported XLSX package metadata namespace structure");
-	}
-	const prefix = roots[0].includes(":") ? roots[0].split(":")[0] : "";
+	const [key, ...extra] = Object.keys(document).filter((key) => key !== "?xml");
+	if (!key || extra.length || (rewrite ? key : localName(key)) !== name) return fail();
+	const root = document[key];
+	const prefix = key.includes(":") ? key.split(":")[0] : "";
 	const declaration = prefix ? `@_xmlns:${prefix}` : "@_xmlns";
-	if (root[declaration] !== namespace) fail();
+	if (!isObject(root) || root[declaration] !== namespace) return fail();
 	for (const [key, value] of Object.entries(root)) {
-		if (key.startsWith("@_") || (key === "#text" && !String(value).trim())) continue;
+		if (key === declaration || (key === "#text" && !String(value).trim())) continue;
+		if (!rewrite && key.startsWith("@_")) continue;
 		const childPrefix = key.includes(":") ? key.split(":")[0] : "";
-		if (childPrefix !== prefix || !children.includes(localName(key))) fail();
-		for (const child of Array.isArray(value) ? value : [value]) {
-			if (!isObject(child) || (child[declaration] ?? root[declaration]) !== namespace) fail();
+		if (childPrefix !== prefix || !children.includes(rewrite ? key : localName(key))) fail();
+		for (const child of childList(value)) {
+			if (!isObject(child) || (child[declaration] ?? namespace) !== namespace) return fail();
+			if (
+				rewrite &&
+				Object.entries(child).some(
+					([attribute, setting]) =>
+						attribute === declaration ||
+						!/^@_[A-Za-z]+$/.test(attribute) ||
+						typeof setting !== "string",
+				)
+			)
+				fail();
 		}
 	}
+	return root;
 }
 
-function validateFormulaPackage(pkg: Package, allowCalculationChain = false): void {
-	validatePackage(pkg);
-	const sheets = workbookSheets(pkg).sheets;
+function validateFormulaPackage(pkg: Package, allowCalculationChain = false): ResolvedSheet[] {
+	const { sheets } = validatePackage(pkg);
 	if (
 		new Set(sheets.map((sheet) => sheet.name.toLowerCase())).size !== sheets.length ||
 		new Set(sheets.map((sheet) => sheet.part)).size !== sheets.length
@@ -1626,43 +1638,31 @@ function validateFormulaPackage(pkg: Package, allowCalculationChain = false): vo
 		if (!part.endsWith(".xml") && !part.endsWith(".rels")) continue;
 		const document = parseXml(bytes, part);
 		if (part.endsWith(".rels")) {
-			assertFormulaMetadata(
-				document,
-				"Relationships",
-				"http://schemas.openxmlformats.org/package/2006/relationships",
-				["Relationship"],
-			);
+			const relationships = formulaMetadataRoot(document, "Relationships");
 			const ids = new Set<string>();
-			for (const relationship of directObjects(
-				rootObject(document, "Relationships", part),
-				"Relationship",
-			)) {
+			for (const relationship of directObjects(relationships, "Relationship")) {
 				const id = attr(relationship, "Id");
 				if (!id || ids.has(id)) throw new Error("Ambiguous XLSX relationship structure");
 				ids.add(id);
+				const type = attr(relationship, "Type") ?? "";
 				if (
-					/\/sheetMetadata$|digital-signature/i.test(attr(relationship, "Type") ?? "") ||
-					(!allowCalculationChain && /\/calcChain$/i.test(attr(relationship, "Type") ?? ""))
+					/\/sheetMetadata$|digital-signature/i.test(type) ||
+					(!allowCalculationChain && /\/calcChain$/i.test(type))
 				) {
 					throw new Error("Unsupported XLSX signatures, calculation chain, or formula metadata");
 				}
 			}
 		}
 		if (part === "[Content_Types].xml") {
-			assertFormulaMetadata(
-				document,
-				"Types",
-				"http://schemas.openxmlformats.org/package/2006/content-types",
-				["Default", "Override"],
-			);
-			const types = rootObject(document, "Types", part);
-			for (const override of [
+			const types = formulaMetadataRoot(document, "Types");
+			for (const entry of [
 				...directObjects(types, "Override"),
 				...directObjects(types, "Default"),
 			]) {
+				const type = attr(entry, "ContentType") ?? "";
 				if (
-					/digital-signature|sheetMetadata/i.test(attr(override, "ContentType") ?? "") ||
-					(!allowCalculationChain && /calcChain/i.test(attr(override, "ContentType") ?? ""))
+					/digital-signature|sheetMetadata/i.test(type) ||
+					(!allowCalculationChain && /calcChain/i.test(type))
 				) {
 					throw new Error("Unsupported XLSX signatures, calculation chain, or formula metadata");
 				}
@@ -1672,6 +1672,7 @@ function validateFormulaPackage(pkg: Package, allowCalculationChain = false): vo
 			validateFormulaWorksheet(rootObject(document, "worksheet", part));
 		}
 	}
+	return sheets;
 }
 
 // A calculation chain is disposable calculation order, not formula content.
@@ -1682,9 +1683,6 @@ function discardCalculationChain(pkg: Package): string[] {
 	const typesPart = "[Content_Types].xml";
 	const chainType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
 	const contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml";
-	const fail = (): never => {
-		throw new Error("Unsupported XLSX calculation chain structure");
-	};
 	const incoming: { part: string; relationship: XmlObject }[] = [];
 	for (const part of Object.keys(pkg).filter((name) => name.endsWith(".rels"))) {
 		const root = rootObject(parseXml(pkg[part], part), "Relationships", part);
@@ -1717,63 +1715,32 @@ function discardCalculationChain(pkg: Package): string[] {
 		attr(overrides[0], "PartName") !== `/${chain}` ||
 		attr(overrides[0], "ContentType") !== contentType ||
 		pkg["xl/_rels/calcChain.xml.rels"]
-	)
-		fail();
-	// Reserialize only flat, default-namespace package metadata. Reject mixed
-	// content and namespace tricks rather than weakening formula XML guards.
-	const metadata = (part: string, name: string, namespace: string, children: string[]) => {
+	) {
+		throw new Error(CALC_CHAIN_ERROR);
+	}
+	// The object builder cannot round-trip these representations of metadata.
+	for (const part of [relsPart, typesPart]) {
 		const text = new TextDecoder("utf-8", { fatal: true }).decode(pkg[part]);
-		if (/&#|<!|\r|<\?(?!xml\s)/.test(text)) fail();
-		const document = parseXml(pkg[part], part);
-		if (Object.keys(document).some((key) => key !== name && key !== "?xml")) fail();
-		const root = rootObject(document, name, part);
-		if (root["@_xmlns"] !== namespace) fail();
-		for (const [key, value] of Object.entries(root)) {
-			if (key === "@_xmlns" || (key === "#text" && !String(value).trim())) continue;
-			if (!children.includes(key)) fail();
-			for (const item of Array.isArray(value) ? value : [value]) {
-				if (
-					!isObject(item) ||
-					Object.entries(item).some(
-						([attribute, setting]) =>
-							attribute === "@_xmlns" ||
-							!/^@_[A-Za-z]+$/.test(attribute) ||
-							typeof setting !== "string",
-					)
-				)
-					fail();
-			}
-		}
-		return { document, root };
-	};
-	const rels = metadata(
-		relsPart,
-		"Relationships",
-		"http://schemas.openxmlformats.org/package/2006/relationships",
-		["Relationship"],
-	);
-	const checkedTypes = metadata(
-		typesPart,
-		"Types",
-		"http://schemas.openxmlformats.org/package/2006/content-types",
-		["Default", "Override"],
-	);
+		if (/&#|<!|\r|<\?(?!xml\s)/.test(text)) throw new Error(CALC_CHAIN_ERROR);
+	}
+	const relsDocument = parseXml(pkg[relsPart], relsPart);
+	const relationships = formulaMetadataRoot(relsDocument, "Relationships", true);
+	const checkedTypes = formulaMetadataRoot(typesDocument, "Types", true);
+	const chainId = attr(incoming[0].relationship, "Id");
 	setDirectObjects(
-		rels.root,
+		relationships,
 		"Relationship",
-		directObjects(rels.root, "Relationship").filter(
-			(item) => attr(item, "Id") !== attr(incoming[0].relationship, "Id"),
-		),
+		directObjects(relationships, "Relationship").filter((item) => attr(item, "Id") !== chainId),
 	);
 	setDirectObjects(
-		checkedTypes.root,
+		checkedTypes,
 		"Override",
-		directObjects(checkedTypes.root, "Override").filter(
+		directObjects(checkedTypes, "Override").filter(
 			(item) => attr(item, "PartName") !== `/${chain}`,
 		),
 	);
-	pkg[relsPart] = serializeXml(rels.document);
-	pkg[typesPart] = serializeXml(checkedTypes.document);
+	pkg[relsPart] = serializeXml(relsDocument);
+	pkg[typesPart] = serializeXml(typesDocument);
 	delete pkg[chain];
 	return [chain, relsPart, typesPart];
 }
@@ -1820,10 +1787,10 @@ export async function patchXlsxFormulaSheets(
 	const pkg = await load(input);
 	validateFormulaPackage(pkg, true);
 	const chainChanges = discardCalculationChain(pkg);
-	validateFormulaPackage(pkg);
-	assertFormulaEditableXml(pkg["xl/workbook.xml"]);
+	const availableSheets = validateFormulaPackage(pkg);
+	const workbookPart = "xl/workbook.xml";
+	const workbookDocument = parseFormulaEditableXml(pkg[workbookPart]);
 	const seenParts = new Set<string>();
-	const availableSheets = workbookSheets(pkg).sheets;
 	const plans = requests.map((group) => {
 		const sheet = availableSheets.find(
 			(candidate) => candidate.name.toLowerCase() === group.sheet.toLowerCase(),
@@ -1831,8 +1798,7 @@ export async function patchXlsxFormulaSheets(
 		if (!sheet?.worksheet) throw new Error("Requested XLSX worksheet does not exist");
 		if (seenParts.has(sheet.part)) throw new Error("Duplicate resolved XLSX worksheet target");
 		seenParts.add(sheet.part);
-		assertFormulaEditableXml(pkg[sheet.part]);
-		const document = parseXml(pkg[sheet.part], sheet.part);
+		const document = parseFormulaEditableXml(pkg[sheet.part]);
 		const worksheet = rootObject(document, "worksheet", sheet.part);
 		const prefix = xmlPrefix(document, "worksheet");
 		const targets = group.formulas.map((item) => {
@@ -1875,8 +1841,6 @@ export async function patchXlsxFormulaSheets(
 		updateDimension(worksheet, prefix);
 		pkg[sheet.part] = serializeXml(document);
 	}
-	const workbookPart = "xl/workbook.xml";
-	const workbookDocument = parseXml(pkg[workbookPart], workbookPart);
 	const workbook = rootObject(workbookDocument, "workbook", workbookPart);
 	assertFormulaTree(workbook);
 	const calc = directObject(workbook, "calcPr") ?? {};
@@ -2049,7 +2013,7 @@ export async function recalculateXlsx(
 	throwIfAborted(signal);
 	const destinationPath = await patchOutput(input, output, overwriteOriginal, "XLSX patch");
 	const pkg = await load(input);
-	validateFormulaPackage(pkg);
+	const availableSheets = validateFormulaPackage(pkg);
 	if (Object.keys(pkg).some((part) => /(?:^|\/)externalLinks\//i.test(part))) {
 		throw new Error("XLSX external workbook links are unsupported for recalculation");
 	}
@@ -2069,10 +2033,9 @@ export async function recalculateXlsx(
 	const sheets: { sheet: string; formulaCount: number }[] = [];
 	const changedParts: string[] = [];
 	let formulaCount = 0;
-	for (const sheet of workbookSheets(pkg).sheets) {
+	for (const sheet of availableSheets) {
 		if (!sheet.worksheet) continue;
-		assertFormulaEditableXml(pkg[sheet.part]);
-		const document = parseXml(pkg[sheet.part], sheet.part);
+		const document = parseFormulaEditableXml(pkg[sheet.part]);
 		const worksheet = rootObject(document, "worksheet", sheet.part);
 		const prefix = xmlPrefix(document, "worksheet");
 		const cells = formulaCellsOf(worksheet, prefix);
