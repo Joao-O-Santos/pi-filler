@@ -1,6 +1,6 @@
 // biome-ignore-all format: compact synthetic OOXML fixtures
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -86,6 +86,30 @@ test("package-wide relationship, content type, and duplicate sheet guards reject
 		assert.equal(await readFile(output, "utf8"), "preserve", name);
 	}
 });
+
+for (const filename of ["sheet1.XML", "sheet1"]) {
+	test(`checks formulas in relationship-resolved worksheet ${filename}`, async (t) => {
+		const parts = fixture();
+		const part = `xl/worksheets/${filename}`;
+		parts[rels] = enc(dec(parts[rels]).replace("worksheets/sheet1.xml", `worksheets/${filename}`));
+		parts["[Content_Types].xml"] = enc(dec(parts["[Content_Types].xml"]).replace("</Types>", `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`));
+		parts[part] = enc(`<worksheet ${ns}><sheetData><row r="1"><c r="A1"><f t="array" ref="A1:B1">1+1</f><v>2</v></c></row></sheetData></worksheet>`);
+		delete parts[sheet];
+		const { dir, path, output } = await setup(parts);
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const original = await readFile(path);
+		await writeFile(output, "preserve");
+		const edit = request(path, output, { xlsx_formula: { cell: "A1", formula: "=3" } });
+		await assert.rejects(executeFiller(edit, dir), /supports only ordinary formulas/);
+		assert.equal(await readFile(output, "utf8"), "preserve");
+		assert.deepEqual(await readFile(path), original);
+
+		parts[part] = enc(dec(parts[part]).replace(' t="array" ref="A1:B1"', ""));
+		await writeFile(path, zipSync(parts));
+		await executeFiller(edit, dir);
+		assert.match(dec(unzipSync(await readFile(output))[part]), /<f>3<\/f>/);
+	});
+}
 
 test("normal existing formulas and recalculation settings survive", async () => {
 	const parts = fixture();

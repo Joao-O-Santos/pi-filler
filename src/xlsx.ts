@@ -1627,6 +1627,9 @@ function validateFormulaPackage(pkg: Package, allowCalculationChain = false): Re
 	) {
 		throw new Error("Ambiguous XLSX sheet structure");
 	}
+	const worksheetParts = new Set(
+		sheets.filter((sheet) => sheet.worksheet).map((sheet) => sheet.part),
+	);
 	for (const [part, bytes] of Object.entries(pkg)) {
 		if (
 			/^_xmlsignatures\//i.test(part) ||
@@ -1635,7 +1638,8 @@ function validateFormulaPackage(pkg: Package, allowCalculationChain = false): Re
 		) {
 			throw new Error("Unsupported XLSX signatures, calculation chain, or formula metadata");
 		}
-		if (!part.endsWith(".xml") && !part.endsWith(".rels")) continue;
+		// A workbook relationship can identify a worksheet regardless of its suffix.
+		if (!worksheetParts.has(part) && !part.endsWith(".xml") && !part.endsWith(".rels")) continue;
 		const document = parseXml(bytes, part);
 		if (part.endsWith(".rels")) {
 			const relationships = formulaMetadataRoot(document, "Relationships");
