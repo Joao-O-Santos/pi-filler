@@ -319,6 +319,20 @@ export const fillerSchema = Type.Object(
 				minLength: 1,
 			}),
 		),
+		export_backend: Type.Optional(
+			Type.Enum(["libreoffice", "wordcraft"], {
+				type: "string",
+				description:
+					"PDF export only: libreoffice (default, DOCX/PPTX/XLSX) or wordcraft (DOCX only, strict, no fallback)",
+			}),
+		),
+		wordcraft_review: Type.Optional(
+			Type.Enum(["clean", "markup"], {
+				type: "string",
+				description:
+					"Required only for WordCraft PDF export: clean omits review markup; markup requests printed comments and tracked changes",
+			}),
+		),
 		query: Type.Optional(
 			Type.String({ description: "DOCX, PDF, or PPTX search query", minLength: 1 }),
 		),
@@ -539,6 +553,8 @@ type ControlField = Exclude<keyof FillerInput, "format" | "action" | "view" | "p
 
 const controlFields: ControlField[] = [
 	"output",
+	"export_backend",
+	"wordcraft_review",
 	"query",
 	"track_changes",
 	"review_offset",
@@ -610,7 +626,7 @@ function assertSupported(input: FillerInput): void {
 	if (input.action === "export") {
 		if (input.format !== "pdf" || input.view !== undefined || !input.output)
 			throw new Error("Export requires format=pdf, output, and no view");
-		assertParameters(input, ["output"]);
+		assertParameters(input, ["output", "export_backend", "wordcraft_review"]);
 		return;
 	}
 	if (input.action === "compose") {
@@ -847,7 +863,11 @@ export async function executeFiller(
 	if (input.action === "export") {
 		const output = normalizePath(input.output ?? "", cwd);
 		const result = await withFileMutationQueue(output, () =>
-			exportOfficePdf(path, output, { signal }),
+			exportOfficePdf(path, output, {
+				signal,
+				backend: input.export_backend,
+				wordcraftReview: input.wordcraft_review,
+			}),
 		);
 		return { text: JSON.stringify(result, null, 2), details: { ...result } };
 	}
@@ -1241,10 +1261,11 @@ export default function extension(pi: ExtensionAPI): void {
 			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported.",
 			"For DOCX structure reads, structure_offset defaults to 0 and structure_limit to 50 (max 100); structure_part selects a story (default word/document.xml), with available names in stories; follow nextOffset. Large explicit records may omit runs/properties. Indexes are 1-based within each story part; excerpts and output are bounded. Only explicit properties and docDefaults are audited, not effective inherited appearance. For DOCX patch use docx_layout instead of patches/tracked_replace: optional part (word/document.xml by default, or word/headerN.xml/word/footerN.xml), paragraphs [{from,to?,font?,size?,clearStyle?,clearRunStyle?,clearPageBreaks?,alignment?,line?,before?,after?,left?,hanging?,underline?,keepNext?,keepLines?,pageBreakBefore?}], cloneRows [{table,row,count,content: keep|clear_text,labels?}], imageBounds {width,height}. Font size is points; spacing/indents are twips except line, in 240ths of a line (360=1.5). Rules run before clones; keepNext false ends a grouped block. clearStyle removes the paragraph style and clearRunStyle removes ordinary character styles, not inherited defaults. clearPageBreaks removes explicit page breaks, not line/column breaks. sectionReferences maps section/header/footer types to editable story parts. Row clones preserve gridSpan/widths/borders, reject vertical/legacy merges and reference-bearing rows; labels replace first-cell text. Image bounds are cm, preserve ratio and never upscale; math/text boxes and VML images are not reformatted/resized. Render to check pagination.",
 			"DOCX compose uses path (shell DOCX), output (distinct from both inputs), and docx_compose {body_path,replace_from,body_from?,expected_sha256?}; anchors are unique exact direct-body paragraph text. The shell anchor and all later body elements are replaced, keeping the cover prefix and final section/header/footer package. Donor body_from is included, or all donor body elements are used. Images, external http(s)/mailto hyperlinks, styles and ordinary numbering are remapped. Unsupported dependencies (including differing themes, fields, notes, revisions, donor VML or internal hyperlinks) fail before writing. Returns input hashes and dependency counts; dry_run validates without publication. Old ancillary template parts may remain: not a confidentiality sanitizer. Inspect/render before distribution.",
-			"For filler PDF comments, use format pdf, action patch, path (input), output (new distinct file), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). text is the exact case-sensitive phrase to highlight and must match exactly once on that page; comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns ids, page, subtype, author, comment text, anchor when available, and modified date. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported; final PDF export instead uses format pdf, action export, path (DOCX/PPTX/XLSX source), and output (.pdf). It requires LibreOffice and returns backend/version and pageCount, not images or automatic orphan/overflow detection. Render the PDF separately for visual inspection; LibreOffice is not Microsoft Office layout equivalence.",
+			"For filler PDF comments, use format pdf, action patch, path (input), output (new distinct file), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). text is the exact case-sensitive phrase to highlight and must match exactly once on that page; comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns ids, page, subtype, author, comment text, anchor when available, and modified date. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported.",
+			"For final PDF export use format pdf, action export, path (Office source), distinct output (.pdf), and no view. Omit export_backend or use libreoffice for DOCX/PPTX/XLSX. For DOCX only, export_backend: wordcraft uses wordcraft-cli with --strict (missing glyphs or pictures can fail) and requires wordcraft_review: clean (no printed markup) or markup (requests printed comments and revisions). Confirm intended review visibility before sharing; clean is not sanitization. No fallback, auto backend selection, or Word fidelity guarantee. Results return backend/version, pageCount and output, not document contents. Render the PDF separately to check pagination, overflow and review visibility.",
 			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Without it the output must differ from the input.",
 			"For filler image output, use an existing directory or PNG prefix; the operation creates numbered page/slide images, not one final PNG. DOCX, PPTX, and XLSX images convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page select resulting pages.",
-			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps all CSV ordinals or all exact headers to XLSX columns.",
+			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. Text conversion uses pandoc (or Weavon on PATH as pandoc): DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps all CSV ordinals or all exact headers to XLSX columns.",
 			"When an XLSX write or patch can perform the requested deterministic transformation without inspecting CSV or cell contents, do not read those contents into model context merely to carry out the transformation. Processing stays local and results do not return cell or CSV contents.",
 			"For filler patches, provide a new output path plus DOCX patches or docx_layout, PPTX pptx_patches, or XLSX sheet, A1-style range, and xlsx_patches. PPTX text replacements target slide text paragraphs and may name a 1-based slide. dry_run: true still requires output but does not create or replace it.",
 			"Use filler XLSX patch with output and xlsx_recalculate: true alone to recompute all formula cached values with headless LibreOffice (requires libreoffice on PATH); it writes only cached values, never formulas or results, and refuses external links. Its results are LibreOffice results, not Excel results.",

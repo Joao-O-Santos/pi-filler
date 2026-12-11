@@ -15,21 +15,24 @@ privacy-preserving spreadsheet template filling and formatting.
 
 ## Scope
 
-Pandoc handles DOCX and PPTX conversion. Poppler command-line tools
-handle PDF text and rendering. `pdfgrep` handles page-aware PDF search.
-Targeted Word and presentation patches operate on OOXML inside their
-packages. XLSX operations parse workbook OOXML and CSV data locally,
-mutate only needed package parts, and return structural metadata rather
-than spreadsheet contents.
+Pandoc or Weavon (available as `pandoc`) handles semantic DOCX and PPTX
+conversion. Poppler command-line tools handle PDF text and rendering.
+`pdfgrep` handles page-aware PDF search. Targeted Word and presentation
+patches operate on OOXML inside their packages. XLSX operations parse
+workbook OOXML and CSV data locally, mutate only needed package parts,
+and return structural metadata rather than spreadsheet contents.
 
 LibreOffice provides optional Office-to-PDF rendering for image reads
-and explicit final PDF export with backend/version and page counts.
-Template-oriented DOCX operations include restricted cover/body
-composition, indexed explicit story formatting, row cloning, and image
-bounding. PDF comments add highlight annotations to existing text, and
-can list and edit text on supported existing annotations. General PDF
-writing, deleting comments, forms, and other PDF patching are outside
-the current scope.
+and is the default for explicit final PDF export. WordCraft is an
+optional, explicitly selected strict DOCX-to-PDF renderer with a
+required review-visibility choice and no fallback. Neither renderer
+establishes Microsoft Office fidelity. Docxquisite remains a narrow
+tracked-edit tool, not a conversion backend. Template-oriented DOCX
+operations include restricted cover/body composition, indexed explicit
+story formatting, row cloning, and image bounding. PDF comments add
+highlight annotations to existing text, and can list and edit text on
+supported existing annotations. General PDF writing, deleting comments,
+forms, and other PDF patching are outside the current scope.
 
 ## Constraints
 
@@ -72,7 +75,8 @@ The current pre-1.0 source implements:
   keep-chain/page-break controls, safe row cloning and two-dimensional
   DrawingML image bounds;
 - explicit Office-to-PDF export with validated output, backend/version,
-  page counts and isolated temporary profiles;
+  and page counts: default LibreOffice with isolated profiles, or strict
+  WordCraft for DOCX with explicit clean/markup visibility;
 - deterministic regression tests for the supported surface;
 - content-free XLSX layout inspection, mapped CSV-to-template filling,
   primitive automatic typing, formula and merged-range protection,
@@ -276,6 +280,15 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+WordCraft export passed `make verify`: 252 tests, 251 passed and one
+skipped (`docxquisite` unavailable on PATH). Coverage was 97.75% lines,
+97.98% functions and 86.91% branches. `make site` and `git diff --check`
+passed. A synthetic DOCX generated with Weavon 0.3.0 as `pandoc` was
+exported with the installed WordCraft CLI 0.21.0 in both review modes.
+Poppler confirmed the base and insertion text in both PDFs and the
+synthetic comment and deleted text only in the markup PDF. This checks
+review visibility for that fixture, not visual or Word equivalence.
 
 Template composition, story layout and PDF export passed `make verify`:
 247 tests, 246 passed and one existing test skipped because

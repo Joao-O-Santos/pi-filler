@@ -21,7 +21,7 @@ async function setup(t: test.TestContext) {
 	const script = join(dir, "libreoffice");
 	await writeFile(
 		script,
-		`#!/bin/sh\nif [ "$1" = "--version" ]; then\n if [ "$FAIL_VERSION" = 1 ]; then exit 2; fi\n if [ "$EMPTY_VERSION" != 1 ]; then echo "LibreOffice test-backend"; fi\n exit 0\nfi\nprintf '%s\\n' "$@" > "$EXPORT_LOG"\nif [ "$FAIL_EXPORT" = 1 ]; then echo fail >&2; exit 2; fi\nif [ "$SLOW_EXPORT" = 1 ]; then exec sleep 5; fi\nif [ "$NO_EXPORT" = 1 ]; then exit 0; fi\nif [ "$BAD_EXPORT" = 1 ]; then echo invalid > source.pdf; exit 0; fi\ncp "$PDF_FIXTURE" source.pdf\n`,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then\n if [ "$FAIL_VERSION" = 1 ]; then exit 2; fi\n if [ "$EMPTY_VERSION" != 1 ]; then echo "LibreOffice test-backend"; fi\n exit 0\nfi\nprintf '%s\\n' "$@" > "$EXPORT_LOG"\nif [ "$FAIL_EXPORT" = 1 ]; then echo 'synthetic spreadsheet contents' >&2; exit 2; fi\nif [ "$SLOW_EXPORT" = 1 ]; then exec sleep 5; fi\nif [ "$NO_EXPORT" = 1 ]; then exit 0; fi\nif [ "$BAD_EXPORT" = 1 ]; then echo invalid > source.pdf; exit 0; fi\ncp "$PDF_FIXTURE" source.pdf\n`,
 	);
 	await chmod(script, 0o755);
 	const env = {
@@ -37,7 +37,10 @@ test("PDF export validates PDF, reports page count/version, isolates profile and
 	const { dir, input, output, env } = await setup(t);
 	const result = await exportOfficePdf(input, output, { env });
 	assert.equal(result.pageCount, 2);
-	assert.equal(result.backend.version, "LibreOffice test-backend");
+	assert.deepEqual(result.backend, {
+		name: "LibreOffice",
+		version: "LibreOffice test-backend",
+	});
 	assert.match(result.warnings[0], /not Microsoft Office/);
 	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 2);
 	assert.equal(await readFile(input, "utf8"), "unchanged source");
@@ -67,6 +70,21 @@ test("PDF export preserves old output for missing/invalid products and backend/v
 		[input.replace(".docx", ".txt"), output],
 	])
 		await assert.rejects(exportOfficePdf(source, dest, { env }));
+});
+
+test("explicit LibreOffice XLSX export does not return spreadsheet diagnostics", async (t) => {
+	const { dir, output, env } = await setup(t);
+	const input = join(dir, "workbook.xlsx");
+	await writeFile(input, "synthetic spreadsheet contents");
+	await assert.rejects(
+		exportOfficePdf(input, output, {
+			backend: "libreoffice",
+			env: { ...env, FAIL_EXPORT: "1" },
+		}),
+		{ message: "LibreOffice PDF conversion failed (exit 2)" },
+	);
+	assert.equal(await readFile(output, "utf8"), "prior output");
+	assert.match(await readFile(env.EXPORT_LOG, "utf8"), /source\.xlsx\n$/);
 });
 
 test("PDF export cancellation and timeout do not publish", async (t) => {

@@ -76,7 +76,7 @@ combination and supply only its relevant fields:
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
 | PDF | `read` | `comments` | none |
 | PDF | `patch` | omitted | `output` and `pdf_comments` and/or `pdf_comment_edits`; optional `dry_run` |
-| PDF | `export` | omitted | DOCX/PPTX/XLSX `path`, `.pdf` `output`; requires LibreOffice |
+| PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; `export_backend` defaults to `libreoffice` (DOCX/PPTX/XLSX); `wordcraft` is DOCX-only and requires `wordcraft_review` |
 | XLSX | `read` | `structure` | none |
 | XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
 | XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
@@ -388,17 +388,46 @@ pagination or Microsoft Word equivalence.
  "path":"new-document.docx", "output":"new-document.pdf"}
 ```
 
-DOCX, PPTX and XLSX inputs are staged under an isolated temporary
-LibreOffice profile. The resulting PDF must load and contain at least
-one page before atomic output replacement; failures/cancellation leave
-an existing output intact. Results return `output`, `pageCount`, and
-backend name/version. No `dry_run`, page selection or in-place export is
-supported. Use PDF image reads separately for page images. Conversion is
-not sandboxing: use trusted local inputs.
+LibreOffice is the default (`export_backend: "libreoffice"`) for DOCX,
+PPTX and XLSX. For DOCX, explicitly choose WordCraft when you want to
+use its renderer and strict checks:
 
-Backend evidence is not an automatic orphan/overflow detector, a visual
-comparison, or a promise of Microsoft Office rendering equivalence.
-Those remain outside the implemented surface.
+``` json
+{"format":"pdf", "action":"export", "path":"review.docx",
+ "output":"review.pdf", "export_backend":"wordcraft",
+ "wordcraft_review":"markup"}
+```
+
+WordCraft requires `wordcraft-cli` on `PATH` with `convert --strict` and
+`--markup` support. `wordcraft_review` is required with WordCraft and
+rejected elsewhere. Choose `clean` to omit printed review markup, or
+`markup` to request printed comments and tracked changes. Confirm which
+view is intended before sharing, and inspect the resulting PDF: `clean`
+is not a confidentiality sanitizer. WordCraft always uses `--strict`,
+which refuses missing glyphs or missing/undecodable pictures reported by
+the renderer. This route does not request field updates or accept a
+password. Neither backend silently falls back to the other. Export
+backend selection does not apply to Office image reads, XLSX
+recalculation, or other operations.
+
+Inputs are copied under neutral names to private temporary directories;
+LibreOffice also uses an isolated profile. Export errors omit backend
+diagnostics and document contents. WordCraft's subprocess calls each
+have a 30-second timeout and a 64 KiB output buffer per stream, and its
+PDF is limited to 128 MiB for validation. The PDF must load and contain
+at least one page before atomic replacement. Backend failure or
+cancellation before publication leaves an existing output intact.
+Results return `output`, `pageCount`, backend name/version, and
+`wordcraftReview` for a WordCraft export. Treat exported PDFs (including
+XLSX print pages) as sensitive as their inputs. Use only trusted local
+files and executables; staging is not sandboxing.
+
+There is no `dry_run`, page selection, in-place export, or automatic
+renderer selection. No backend guarantees Microsoft Office fidelity or
+detects orphaned blocks or overflow. Use PDF image reads separately for
+visual inspection. Use Pandoc (or Weavon as `pandoc`) for semantic text
+conversion and generation, and docxquisite only for the supported narrow
+tracked edit.
 
 ## XLSX operations and privacy
 
@@ -517,17 +546,16 @@ the target application before relying on results.
 
 `xlsx_recalculate: true` (with `output`, optionally `dry_run` and
 `overwrite_original`, but no other patch fields) recomputes every
-formula cell's cached value with
-headless LibreOffice and writes only those values. It forces LibreOffice
-to recalculate OOXML on load through a temporary profile, converts a
-copy, and copies each formula cell's result type and value (numbers,
-text, booleans, and error values such as `#DIV/0!`) into the original
-worksheet XML. Formula text, inputs, and unrelated parts are unchanged;
-worksheet XML is re-serialized. Results are calculated by LibreOffice,
-not Excel, so function coverage, locale and volatile functions can
-differ. Workbooks with external links are refused. The source is
-modified only when `overwrite_original: true` is requested; values are
-not returned. Requires `libreoffice` on PATH.
+formula cell's cached value with headless LibreOffice and writes only
+those values. It forces LibreOffice to recalculate OOXML on load through
+a temporary profile, converts a copy, and copies each formula cell's
+result type and value (numbers, text, booleans, and error values such as
+`#DIV/0!`) into the original worksheet XML. Formula text, inputs, and
+unrelated parts are unchanged; worksheet XML is re-serialized. Results
+are calculated by LibreOffice, not Excel, so function coverage, locale
+and volatile functions can differ. Workbooks with external links are
+refused. The source is modified only when `overwrite_original: true` is
+requested; values are not returned. Requires `libreoffice` on PATH.
 
 Formula edits discard a conventional `xl/calcChain.xml` calculation
 order cache and its workbook relationship and content-type override.
@@ -597,9 +625,13 @@ still validated. It is not supported for tracked replacement.
 
 Required for the corresponding operations:
 
-- `pandoc` for DOCX/PPTX text conversion, search, and generation;
-- `libreoffice` for DOCX, PPTX, and XLSX image rendering (each
-  conversion uses a private temporary profile, removed on completion);
+- `pandoc` (or Weavon available under that name) for DOCX/PPTX text
+  conversion, search, and generation;
+- `libreoffice` for default Office PDF export, Office image reads, and
+  XLSX recalculation (isolated temporary profiles);
+- [WordCraft](https://github.com/storytold/wordcraft)'s `wordcraft-cli`
+  for explicitly selected DOCX PDF export only (not the desktop app);
+  pi-filler does not install or download it;
 - `pdftotext` for PDF text extraction and comment anchoring;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
 - `pdfgrep` for page-aware PDF search; and
@@ -619,8 +651,8 @@ make site
 
 `make verify` runs typechecking, lint and formatting checks,
 deterministic tests, project-wide line/function coverage checks, and
-`npm pack --dry-run`. `make site` regenerates the tracked static site
-after documentation changes.
+`npm pack --dry-run`. `make site` builds the static site after changes
+to documentation.
 
 Dependencies and CI actions follow current upstream releases rather than
 being pinned. GitLab is canonical; GitHub may mirror the repository,

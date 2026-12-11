@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-10T14:54:28.553Z",
+  "confirmedAt": "2026-12-11T18:15:40.095Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:d7afdd6855b7ca8ac3e183c9b0b51a8b1f1fd25c61f92b00cafa514f85a7125a",
+      "fingerprint": "sha256:50f6dc6ef99d1d00f152ce7a57d91e7746f5829ab7cc294d952ef55e4aede9c6",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-11-20T17:41:38.643Z",
-        "reason": "Reviewed template composition, story layout and PDF export contracts against schema, validators, source and synthetic regression tests. Fixtures and examples use fabricated neutral content. Two independent clean-context privacy reviews found no publication blocker in the inspected repository and publication surfaces. make verify: 246 passed, one existing optional-tool skip; make site and git diff --check passed. Component commits were verified from isolated staged snapshots."
+        "at": "2026-12-11T18:15:40.095Z",
+        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:6741fb0555e643d4f7c413964baa4dee12051246590e157fb3e39c89dd397b1e",
+      "fingerprint": "sha256:fef77e1979c2411bb2f187b6f47dd0c7e90bb9e0c09d726621068e649985569b",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-11-20T17:41:38.643Z",
-        "reason": "Reviewed template composition, story layout and PDF export contracts against schema, validators, source and synthetic regression tests. Fixtures and examples use fabricated neutral content. Two independent clean-context privacy reviews found no publication blocker in the inspected repository and publication surfaces. make verify: 246 passed, one existing optional-tool skip; make site and git diff --check passed. Component commits were verified from isolated staged snapshots."
+        "at": "2026-12-11T18:15:40.095Z",
+        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:d099ff3d1510c1aafc96dfb5df4c03169829639160e3eb7b924242abc10d22e6",
+      "fingerprint": "sha256:9d660509978d91607f51243260341f1a225c6c5e814025cfee740e3ba2319085",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-10T14:54:28.553Z",
-        "reason": "Reviewed release notes and corrected recalculation overwrite behavior against current implementation; make verify passed 247 tests without skips and make site passed using Weavon compatibility mode."
+        "at": "2026-12-11T18:15:40.095Z",
+        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-11-20T17:41:38.643Z",
-        "reason": "Reviewed template composition, story layout and PDF export contracts against schema, validators, source and synthetic regression tests. Fixtures and examples use fabricated neutral content. Two independent clean-context privacy reviews found no publication blocker in the inspected repository and publication surfaces. make verify: 246 passed, one existing optional-tool skip; make site and git diff --check passed. Component commits were verified from isolated staged snapshots."
+        "at": "2026-12-11T18:15:40.095Z",
+        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:9c1ee34f846925195aa4e8b0de96a861239342e925349d78595282a7b1e50d22",
+      "fingerprint": "sha256:1f61a388df8efbfed0b0eff4fbc1ee27f8c1a9c188b3200ac3f0ebf084f04b53",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-10T14:54:28.553Z",
-        "reason": "Reviewed release notes and corrected recalculation overwrite behavior against current implementation; make verify passed 247 tests without skips and make site passed using Weavon compatibility mode."
+        "at": "2026-12-11T18:15:40.095Z",
+        "reason": "Reviewed the explicit WordCraft DOCX-to-PDF route, LibreOffice default, review visibility, and local privacy boundaries against the schema, source and synthetic tests. make verify: 251 passed, 1 skipped (docxquisite unavailable); real WordCraft 0.21.0 clean/markup export, make site and git diff --check passed."
       }
     }
   ]

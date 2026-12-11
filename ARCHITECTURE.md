@@ -22,7 +22,8 @@ restricted cover/body composition. PPTX supports text, formatting, and
 image reads; text search; GFM-to-PPTX writes; and narrow OOXML patches.
 PDF supports text and image reads, text search, and highlight comments
 on existing text, their edits, and listing. PDF export takes a
-DOCX/PPTX/XLSX source. XLSX supports content-free structure and image
+DOCX/PPTX/XLSX source with LibreOffice (default), or DOCX with explicit
+WordCraft selection. XLSX supports content-free structure and image
 reads, CSV-to-template writes, formatting/layout patches, and restricted
 explicit formula patches.
 
@@ -75,12 +76,14 @@ Timed-out commands are force-terminated. Termination targets the direct
 child only, not necessarily its descendants. The adapter otherwise only
 normalizes errors and missing-executable messages.
 
-Required executables are `pandoc`, `pdftotext`, `pdftocairo`, and
-`pdfgrep`. LibreOffice is optional at runtime and used for DOCX, PPTX,
-and XLSX image rendering. Each conversion passes a separate temporary
-`UserInstallation` file URL, preventing reuse of a live user profile or
-another conversion's profile. Profiles and temporary PDFs are removed on
-success, failure, or cancellation.
+Executables are required only on the routes that use them. Semantic
+DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
+that name). PDF read/search/render use `pdftotext`, `pdfgrep`, or
+`pdftocairo`. LibreOffice handles Office image rendering, default PDF
+export and XLSX recalculation. Each conversion passes a separate
+temporary `UserInstallation` file URL, preventing reuse of a live user
+profile or another conversion's profile. Profiles and temporary PDFs are
+removed on success, failure, or cancellation.
 
 ## PDF
 
@@ -380,17 +383,38 @@ repository.
 
 ## Final PDF export
 
-`office-export.ts` stages a DOCX/PPTX/XLSX input under a temporary
-LibreOffice profile, records the backend version, and validates the
-produced PDF with the existing PDF library before replacing the output.
-Zero exit status without a valid nonempty PDF is a failure. Cancellation
-is checked before publication; temporary products are cleaned on all
-exits. Export returns page count/backend metadata, not page images.
-Existing PDF rendering provides the separate visual-evidence step.
-Inputs are trusted local Office files; conversion is not a sandbox.
-Automatic orphan/overflow detection, contact sheets, visual comparison,
-effective-style resolution and Microsoft Office equivalence remain
-unimplemented and are not implied by successful validation.
+Only `format=pdf, action=export` accepts `export_backend`. Omission or
+`libreoffice` selects LibreOffice for DOCX/PPTX/XLSX. `wordcraft`
+selects the headless `wordcraft-cli` for DOCX only and requires
+`wordcraft_review`: `clean` omits printed markup, `markup` passes
+`--markup` to request printed comments and tracked changes. Clean is not
+sanitization; inspect the PDF before sharing. LibreOffice does not
+accept the WordCraft review field. No fallback or automatic selection
+occurs; Office image reads and XLSX recalculation still use LibreOffice.
+
+`office-export.ts` probes the selected executable's version before
+copying the input. WordCraft also checks that the `convert` usage
+advertises `--strict` and `--markup`, always passes `--strict`, ignores
+`WORDCRAFT_PASSWORD`, and does not request field updates. Strict refusal
+covers missing glyphs and missing/undecodable pictures reported by
+WordCraft, not general fidelity. Only that CLI is invoked, not the
+launcher or desktop app. WordCraft's subprocess calls each have a
+30-second timeout and a 64 KiB output buffer per stream; its PDF must be
+at most 128 MiB for validation.
+
+Both backends use a private temporary directory and neutral filenames;
+LibreOffice also isolates its profile. Backend diagnostics and parser
+errors are not returned. Zero exit status without a regular PDF that
+loads and has at least one page is a failure. Cancellation is checked
+before publishing by rename from a private temporary directory beside
+the destination. Temporary files are cleaned on exit. Results return
+output path, page count, backend name/version, and `wordcraftReview` for
+WordCraft, not page images or document contents. Exported PDFs,
+including XLSX print pages and WordCraft markup, can contain sensitive
+contents. Trusted local inputs and executables are required; conversion
+is not a sandbox. Use PDF rendering for a separate visual check. No
+automatic orphan/overflow detection, visual comparison, or Microsoft
+Office equivalence is implied by validation.
 
 ## DOCX tracked replacement
 

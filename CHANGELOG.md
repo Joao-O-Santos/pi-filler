@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Explicit WordCraft DOCX-to-PDF export with strict rendering checks and
+  required clean/markup visibility. LibreOffice remains the default;
+  backend failures never switch renderers.
+
 ## 0.7.0 --- 2026-12-10
 
 ### Added

@@ -45,7 +45,7 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		},
 	} as never);
 	for (const requirement of [
-		/action export/,
+		/action export.*export_backend: wordcraft.*wordcraft_review: clean.*markup.*No fallback/,
 		/docx_compose/,
 		/docx_layout/,
 		/240ths/,
@@ -57,6 +57,49 @@ test("new operation contract rejects irrelevant fields before file access and ad
 			guidelines.some((line) => requirement.test(line)),
 			String(requirement),
 		);
+});
+
+test("export backend and review selection reject unsupported calls before file access", async () => {
+	const pdf = {
+		format: "pdf",
+		action: "export",
+		path: "/missing.docx",
+		output: "out.pdf",
+	} as const;
+	for (const [fields, reason] of [
+		[{ export_backend: "unknown" }, /export_backend must be/],
+		[{ export_backend: "wordcraft" }, /requires wordcraft_review/],
+		[{ export_backend: "wordcraft", wordcraft_review: "invalid" }, /requires wordcraft_review/],
+		[
+			{ export_backend: "wordcraft", wordcraft_review: "clean", path: "/missing.xlsx" },
+			/requires DOCX/,
+		],
+		[
+			{ export_backend: "wordcraft", wordcraft_review: "markup", path: "/missing.pptx" },
+			/requires DOCX/,
+		],
+		[{ wordcraft_review: "clean" }, /requires export_backend=wordcraft/],
+		[
+			{ action: "read", view: "image", export_backend: "libreoffice" },
+			/does not accept export_backend/,
+		],
+		[
+			{ format: "xlsx", action: "patch", xlsx_recalculate: true, export_backend: "wordcraft" },
+			/does not accept export_backend/,
+		],
+		[
+			{
+				format: "docx",
+				action: "read",
+				view: "text",
+				output: undefined,
+				wordcraft_review: "clean",
+			},
+			/does not accept wordcraft_review/,
+		],
+	] as const) {
+		await assert.rejects(executeFiller({ ...pdf, ...fields } as never, "/"), reason);
+	}
 });
 
 test("document operations route structure, layout and composition through the tool", async (t) => {
