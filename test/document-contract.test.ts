@@ -45,11 +45,15 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		},
 	} as never);
 	const props = fillerSchema.properties as unknown as Record<string, Record<string, unknown>>;
-	assert.match(String(props.export_backend.description), /DOCX prefers wordcraft/);
+	assert.match(
+		String(props.export_backend.description),
+		/DOCX prefers wordcraft.*XLSX prefers gridcraft/,
+	);
 	assert.match(String(props.wordcraft_review.description), /Ask if unclear/);
 	for (const requirement of [
 		/action export.*ask the user.*wordcraft_review.*clean.*markup.*only with no explicit backend or review request.*errors never fall back/,
-		/PPTX and XLSX use LibreOffice.*not slide rendering.*formula values may differ/,
+		/PPTX uses LibreOffice.*XLSX defaults to GridCraft.*disjoint print areas.*confirmed missing/,
+		/missing-gridcraft backendSelection.*may print hidden content.*recalculate formulas.*Do not read private workbook/,
 		/action export.*trusted, stable destination directory.*Cleanup failure.*private temporary files may remain/,
 		/docx_compose/,
 		/docx_layout/,
@@ -84,6 +88,8 @@ test("export backend and review selection reject unsupported calls before file a
 			/requires DOCX/,
 		],
 		[{ wordcraft_review: "invalid" }, /requires wordcraft_review/],
+		[{ export_backend: "gridcraft" }, /requires XLSX/],
+		[{ export_backend: "gridcraft", path: "/missing.pptx" }, /requires XLSX/],
 		[
 			{ export_backend: "libreoffice", wordcraft_review: "clean" },
 			/requires DOCX export with default backend or WordCraft/,

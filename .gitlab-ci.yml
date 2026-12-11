@@ -37,9 +37,21 @@ verify-wordcraft:
     - apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-dejavu-core fonts-liberation poppler-utils
     - npm install
     - node scripts/install-latest-pandoc.mjs
-    - node scripts/install-latest-wordcraft.mjs /usr/local/bin/wordcraft-cli
+    - node scripts/install-latest-craft-cli.mjs wordcraft /usr/local/bin/wordcraft-cli
   script:
     - node --import tsx --test --test-name-pattern='^real WordCraft strict DOCX export' test/wordcraft-export.test.ts
+
+verify-gridcraft:
+  stage: verify
+  variables:
+    PI_FILLER_REQUIRE_GRIDCRAFT: "1"
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends fonts-dejavu-core poppler-utils
+    - npm install
+    - node scripts/install-latest-craft-cli.mjs gridcraft /usr/local/bin/gridcraft-cli
+  script:
+    - node --import tsx --test --test-name-pattern='^real GridCraft XLSX export' test/gridcraft-export.test.ts
 
 pages:
   stage: pages
@@ -58,7 +70,7 @@ pages:
 publish-npm:
   extends: .verify-tools
   stage: release
-  needs: [verify, verify-wordcraft]
+  needs: [verify, verify-wordcraft, verify-gridcraft]
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
   id_tokens:

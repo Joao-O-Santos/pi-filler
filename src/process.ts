@@ -25,7 +25,7 @@ export interface RunCommandOptions {
 	signal?: AbortSignal;
 	timeoutMs?: number;
 	maxBufferBytes?: number;
-	stdin?: string;
+	stdin?: string | Uint8Array;
 }
 
 type ExecFailure = Error & {

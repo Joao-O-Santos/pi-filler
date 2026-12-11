@@ -76,7 +76,7 @@ combination and supply only its relevant fields:
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
 | PDF | `read` | `comments` | none |
 | PDF | `patch` | omitted | `output` and `pdf_comments` and/or `pdf_comment_edits`; optional `dry_run` |
-| PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; PPTX/XLSX default to `libreoffice` |
+| PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; XLSX defaults to guarded `gridcraft`; PPTX uses `libreoffice` |
 | XLSX | `read` | `structure` | none |
 | XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
 | XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
@@ -412,24 +412,50 @@ DOCX or `"libreoffice"` for DOCX/PPTX/XLSX. Explicit choices and probe
 or conversion errors never fall back. Do not pass `wordcraft_review`
 with explicit LibreOffice.
 
-PPTX and XLSX export still use LibreOffice only. Pandoc/Weavon handles
-semantic PPTX conversion, not slide rendering. XLSX renders workbook
-print pages; check visibility before sharing because print settings can
-include hidden sheets. Formula values in a PDF may differ from stored
-caches or Excel. GridCraft is not used for export or recalculation.
-Export backend selection does not apply to Office image reads or other
-operations.
+PPTX uses LibreOffice. Pandoc/Weavon handles semantic PPTX conversion,
+not slide rendering.
+
+XLSX defaults to `gridcraft-cli`. Use `export_backend: "gridcraft"` to
+require it or `"libreoffice"` to deliberately select LibreOffice. With
+no explicit choice, LibreOffice is used only if `gridcraft-cli` is
+confirmed missing on POSIX. XLSX results distinguish
+`backendSelection: "default"`, `"explicit"`, or `"missing-gridcraft"`. A
+broken executable, guard refusal, import warning, or failed conversion
+does not fall back.
+
+GridCraft targets visible worksheets in workbook order. Its guard
+requires ordinary OOXML worksheets with zero or one explicitly scoped,
+sheet-qualified absolute A1 rectangle per sheet. Disjoint, dynamic,
+ambiguous, and unsupported print areas are refused. Workbook extensions
+can also cause refusal; for example, LibreOffice may add a workbook
+calculation extension that GridCraft drops with a warning. Export fails
+if a visible sheet is absent from the print plan (including a blank
+sheet with no planned pages), or the 2,000-page limit is reached. The
+checks do not establish print fidelity. If refused, use a copy with a
+supported layout or deliberately select LibreOffice and inspect all
+pages; these renderers are not equivalent. LibreOffice may print hidden
+sheets with print areas. Neither renderer is a privacy filter: formulas
+and other visible material may disclose hidden or filtered data
+indirectly. The renderer may recalculate formulas, so printed values can
+differ from stored caches or Excel. Review the PDF locally before
+sharing; there is no need to read private workbook or PDF contents into
+model context. Office image reads and XLSX cache recalculation remain on
+LibreOffice.
 
 Inputs are copied under neutral names to private temporary directories;
 LibreOffice also uses an isolated profile. Export errors omit backend
 diagnostics and document contents. WordCraft's subprocess calls each
 have a 30-second timeout and a 64 KiB output buffer per stream, and its
-PDF is limited to 128 MiB for validation. The PDF must load and contain
-at least one page before atomic replacement. Backend failure or
-cancellation before publication leaves an existing output intact. Export
-rechecks the destination directory and source/output separation before
-publishing. These checks are not a lock: use trusted directories and
-avoid concurrent moves or symlink changes.
+PDF is limited to 128 MiB for validation. GridCraft subprocesses each
+have a 30-second timeout and a 1 MiB output buffer per stream. Its
+input, total expanded ZIP contents, and PDF are each limited to 128 MiB.
+The GridCraft guard also limits ZIP members to 16,384 and each inspected
+XML metadata part to 4 MiB. The PDF must load and contain at least one
+page before atomic replacement. Backend failure or cancellation before
+publication leaves an existing output intact. Export rechecks the
+destination directory and source/output separation before publishing.
+These checks are not a lock: use trusted directories and avoid
+concurrent moves or symlink changes.
 
 Results return `output`, `pageCount`, backend name/version, warnings,
 and `wordcraftReview` for a WordCraft export. If temporary-file cleanup
@@ -642,12 +668,15 @@ Required for the corresponding operations:
 
 - `pandoc` (or Weavon available under that name) for DOCX/PPTX text
   conversion, search, and generation;
-- `libreoffice` for PPTX/XLSX PDF export, DOCX PDF export when selected
+- `libreoffice` for PPTX PDF export, DOCX/XLSX PDF export when selected
   or eligible for fallback, Office image reads, and XLSX recalculation
   (isolated temporary profiles);
 - [WordCraft](https://github.com/storytold/wordcraft)'s `wordcraft-cli`
   for preferred or explicitly selected DOCX PDF export (not the desktop
   app); pi-filler does not install or download it;
+- [GridCraft](https://github.com/storytold/gridcraft)'s `gridcraft-cli`
+  for preferred or explicitly selected XLSX PDF export; pi-filler does
+  not install or download it;
 - `pdftotext` for PDF text extraction and comment anchoring;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
 - `pdfgrep` for page-aware PDF search; and

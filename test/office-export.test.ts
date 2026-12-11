@@ -21,7 +21,7 @@ async function setup(t: test.TestContext) {
 	const script = join(dir, "libreoffice");
 	await writeFile(
 		script,
-		`#!/bin/sh\nif [ "$1" = "--version" ]; then\n if [ "$FAIL_VERSION" = 1 ]; then exit 2; fi\n if [ "$EMPTY_VERSION" != 1 ]; then echo "LibreOffice test-backend"; fi\n exit 0\nfi\nprintf '%s\\n' "$@" > "$EXPORT_LOG"\nif [ "$FAIL_EXPORT" = 1 ]; then echo 'synthetic spreadsheet contents' >&2; exit 2; fi\nif [ "$SLOW_EXPORT" = 1 ]; then exec sleep 5; fi\nif [ "$NO_EXPORT" = 1 ]; then exit 0; fi\nif [ "$BAD_EXPORT" = 1 ]; then echo invalid > source.pdf; exit 0; fi\ncp "$PDF_FIXTURE" source.pdf\n`,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then\n if [ "$FAIL_VERSION" = 1 ]; then exit 2; fi\n if [ "$EMPTY_VERSION" != 1 ]; then echo "LibreOffice 26.8.3.1"; fi\n exit 0\nfi\nprintf '%s\\n' "$@" > "$EXPORT_LOG"\nif [ "$FAIL_EXPORT" = 1 ]; then echo 'synthetic spreadsheet contents' >&2; exit 2; fi\nif [ "$SLOW_EXPORT" = 1 ]; then exec sleep 5; fi\nif [ "$NO_EXPORT" = 1 ]; then exit 0; fi\nif [ "$BAD_EXPORT" = 1 ]; then echo invalid > source.pdf; exit 0; fi\ncp "$PDF_FIXTURE" source.pdf\n`,
 	);
 	await chmod(script, 0o755);
 	const env = {
@@ -39,7 +39,7 @@ test("PDF export validates PDF, reports page count/version, isolates profile and
 	assert.equal(result.pageCount, 2);
 	assert.deepEqual(result.backend, {
 		name: "LibreOffice",
-		version: "LibreOffice test-backend",
+		version: "LibreOffice 26.8.3.1",
 	});
 	assert.match(result.warnings[0], /not Microsoft Office/);
 	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 2);
@@ -72,18 +72,16 @@ test("PDF export preserves old output for missing/invalid products and backend/v
 		await assert.rejects(exportOfficePdf(source, dest, { env }));
 });
 
-test("default and explicit XLSX export use LibreOffice without returning diagnostics", async (t) => {
+test("explicit XLSX LibreOffice export bypasses GridCraft without returning diagnostics", async (t) => {
 	const { dir, output, env } = await setup(t);
 	const input = join(dir, "workbook.xlsx");
 	await writeFile(input, "synthetic spreadsheet contents");
-	for (const backend of [undefined, "libreoffice"] as const) {
-		await assert.rejects(
-			exportOfficePdf(input, output, { backend, env: { ...env, FAIL_EXPORT: "1" } }),
-			{ message: "LibreOffice PDF conversion failed (exit 2)" },
-		);
-		assert.equal(await readFile(output, "utf8"), "prior output");
-		assert.match(await readFile(env.EXPORT_LOG, "utf8"), /source\.xlsx\n$/);
-	}
+	await assert.rejects(
+		exportOfficePdf(input, output, { backend: "libreoffice", env: { ...env, FAIL_EXPORT: "1" } }),
+		{ message: "LibreOffice PDF conversion failed (exit 2)" },
+	);
+	assert.equal(await readFile(output, "utf8"), "prior output");
+	assert.match(await readFile(env.EXPORT_LOG, "utf8"), /source\.xlsx\n$/);
 });
 
 test("PDF export cancellation and timeout do not publish", async (t) => {

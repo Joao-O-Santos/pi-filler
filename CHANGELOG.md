@@ -8,9 +8,12 @@
   visibility. DOCX now prefers WordCraft; automatic fallback to
   LibreOffice is silent only if the CLI is confirmed missing and no
   review mode is requested. Explicit backend choices and probe or
-  conversion failures never switch renderers. PPTX and XLSX still use
-  LibreOffice for PDF export; GridCraft's all-sheets PDF option dropped
-  a disjoint print area in synthetic verification.
+  conversion failures never switch renderers.
+- Guarded GridCraft XLSX-to-PDF export by default, with explicit backend
+  selection and LibreOffice fallback only for confirmed absence.
+  Disjoint or ambiguous print areas and incomplete visible-sheet plans
+  are refused before publication. PPTX PDF export, Office image reads,
+  and XLSX recalculation remain on LibreOffice.
 
 ### Fixed
 

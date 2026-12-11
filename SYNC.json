@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T19:00:28.051Z",
+  "confirmedAt": "2026-12-11T19:21:52Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:8ffd8aa751dbe87c8f6fabd492e20af004c13bef7c3e0f5ee6a32b045e0c5b52",
+      "fingerprint": "sha256:328782dc74deeee1dcb310b48dfdd1b1c152e3009fa1855f64a6f03a3d9ccc80",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T19:00:28.051Z",
-        "reason": "Recorded DOCX routing and verified review visibility; documented the GridCraft disjoint print area blocker. make verify: 255 passed, one skipped (docxquisite unavailable); make site passed."
+        "at": "2026-12-11T19:21:52Z",
+        "reason": "Recorded guarded default GridCraft export and synthetic CLI evidence. make verify: 261 passed, one skipped (docxquisite unavailable); make site passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:1be0f9c21874087a9667a7d1ad5b8d8a744cc5639a306f5161d415ee6c83759e",
+      "fingerprint": "sha256:a1d642df64fc09ea762081c881dbc2a201e35cde3f86e4654b63cfd10a92b15c",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:00:28.051Z",
-        "reason": "Documented WordCraft selection, review checks, isolated fallback, and unchanged XLSX/PPTX routes."
+        "at": "2026-12-11T19:21:52Z",
+        "reason": "Documented GridCraft selection, private staging, print-plan refusal and validation limits."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:2b9163510ecf2ff42ccc3aed1d84a2797829ac562aa47502b2616f0e6acc33f2",
+      "fingerprint": "sha256:1935018fea6c336365ea2eb161b16ef78fd320fb788409a0db3616c725116dc7",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:00:28.051Z",
-        "reason": "Aligned user-facing operation matrix and review/fallback guidance with the implementation."
+        "at": "2026-12-11T19:21:52Z",
+        "reason": "Aligned the operation matrix, backend selection, compatibility limits and local review guidance."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:00:28.051Z",
-        "reason": "Reviewed existing agent guidance against the updated backend routing and privacy boundaries."
+        "at": "2026-12-11T19:21:52Z",
+        "reason": "Reviewed existing agent guidance against the updated XLSX export routing and privacy boundaries."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:4df7c44388d99ba93a75f839c7083958846894697304cac7024e98f7fe22f684",
+      "fingerprint": "sha256:dff09339433d31741c2d2bb487b89c5db1a73b2dc3af89d818adb70f906774b0",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:00:28.051Z",
-        "reason": "Recorded changed DOCX defaults and the decision to keep XLSX and PPTX export on LibreOffice."
+        "at": "2026-12-11T19:21:52Z",
+        "reason": "Recorded the new XLSX default and unchanged PPTX, Office image read and recalculation routes."
       }
     }
   ]

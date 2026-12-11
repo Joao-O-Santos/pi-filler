@@ -16,7 +16,9 @@ export type SchemaTypeChecks = [
 			"text" | "formatting" | "image" | "structure" | "review" | "comments" | undefined
 		>
 	>,
-	Assert<Equal<FillerInput["export_backend"], "libreoffice" | "wordcraft" | undefined>>,
+	Assert<
+		Equal<FillerInput["export_backend"], "libreoffice" | "wordcraft" | "gridcraft" | undefined>
+	>,
 	Assert<Equal<FillerInput["wordcraft_review"], "clean" | "markup" | undefined>>,
 	Assert<Equal<FillerInput["track_changes"], "accept" | "reject" | "all" | undefined>>,
 	Assert<Equal<FillerInput["value_mode"], "text" | "auto" | undefined>>,
