@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { zipSync } from "fflate";
+import { inspectDocxReview, patchDocx } from "../src/docx.js";
 import { composeDocx } from "../src/docx-compose.js";
 import { inspectDocxLayout, patchDocxLayout } from "../src/docx-layout.js";
 import { all, CT, children, get, is, load, parse, R, REL, text, W } from "../src/docx-package.js";
@@ -28,6 +29,53 @@ async function setup(t: test.TestContext) {
 	await writeFile(output, "sentinel");
 	return { shell, donor, output };
 }
+
+test("legacy review and strict structure retain distinct XML and target rules", async (t) => {
+	const { shell, output } = await setup(t);
+	const note = `<w:comments xmlns:w="${W}"><w:comment w:id="1">${p("note&#13;text")}</w:comment></w:comments>`;
+	for (const target of ["./review/../notes.xml", "/word/notes.xml"]) {
+		await fixture(
+			shell,
+			p("line&#13;break"),
+			{ "word/notes.xml": note },
+			`<Relationship Id="notes" Type="${R}/comments" Target="${target}"/>`,
+		);
+		assert.equal((await inspectDocxReview(shell)).comments[0].text, "note&#13;text");
+		assert.equal((await inspectDocxLayout(shell)).parts[0].paragraphs[0].text, "line\rbreak");
+	}
+	await fixture(
+		shell,
+		p("Body"),
+		{ "word/notes%20sample.xml": note },
+		`<Relationship Id="notes" Type="${R}/comments" Target="notes%20sample.xml"/>`,
+	);
+	assert.equal((await inspectDocxReview(shell)).totalComments, 1);
+	await assert.rejects(inspectDocxLayout(shell), /Unsupported relationship target URI/);
+	await patchDocx(shell, output, { page: { width: 10000 } });
+	assert.equal((await inspectDocxReview(output)).totalComments, 1);
+});
+
+test("ordinary and strict DOCX patches clean up staging when rename fails", async (t) => {
+	const { shell, output } = await setup(t);
+	const source = await readFile(shell);
+	await rm(output);
+	await mkdir(output);
+	const sentinel = join(output, "keep");
+	await writeFile(sentinel, "sentinel");
+	for (const patch of [
+		() => patchDocx(shell, output, { page: { width: 10000 } }),
+		() => patchDocxLayout(shell, output, { paragraphs: [{ from: 1, size: 11 }] }),
+	]) {
+		await assert.rejects(patch, { syscall: "rename" });
+		assert.deepEqual((await readdir(join(output, ".."))).sort(), [
+			"body.docx",
+			"output.docx",
+			"shell.docx",
+		]);
+		assert.equal(await readFile(sentinel, "utf8"), "sentinel");
+		assert.deepEqual(await readFile(shell), source);
+	}
+});
 
 test("layout source indexes remain original when cloning more than one row", async (t) => {
 	const { shell, output } = await setup(t);

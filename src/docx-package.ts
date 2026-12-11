@@ -16,7 +16,8 @@ export interface Element {
 	attrs: Record<string, string>;
 	ns: Record<string, string>;
 }
-const options = {
+// Common preserve-order settings only; each editor owns decoding and validation.
+export const orderedXmlOptions = {
 	ignoreAttributes: false,
 	attributeNamePrefix: "@_",
 	preserveOrder: true,
@@ -25,8 +26,8 @@ const options = {
 	trimValues: false,
 	commentPropName: "#comment",
 	cdataPropName: "#cdata",
-	htmlEntities: true, // Enables numeric references; parse() separately rejects non-XML names.
 };
+const options = { ...orderedXmlOptions, htmlEntities: true };
 const parser = new XMLParser(options);
 const builderOptions = {
 	...options,
@@ -206,10 +207,13 @@ export function assertXmlText(value: string): void {
 export function hash(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
+export function normalizeTarget(base: string, target: string): string {
+	return posix.normalize(target.startsWith("/") ? target.slice(1) : posix.join(base, target));
+}
 export function targetPart(base: string, target: string): string {
 	if (/[\\?#%]/.test(target) || /^[a-z]+:/i.test(target))
 		throw new Error("Unsupported relationship target URI");
-	const part = posix.normalize(target.startsWith("/") ? target.slice(1) : posix.join(base, target));
+	const part = normalizeTarget(base, target);
 	if (part.startsWith("../") || part === "..") throw new Error("Relationship escapes package");
 	return part;
 }
@@ -267,15 +271,23 @@ export async function distinct(output: string, inputs: string[]): Promise<void> 
 		}
 	}
 }
-export async function publish(pkg: OfficePackage, output: string): Promise<void> {
-	validate(pkg);
+export async function publishPackage(
+	pkg: OfficePackage,
+	output: string,
+	inspect: (path: string) => Promise<unknown>,
+	temporary?: string,
+): Promise<void> {
 	await mkdir(dirname(output), { recursive: true });
-	const temporary = join(dirname(output), `.pi-filler-${randomUUID()}.docx`);
+	temporary ??= join(dirname(output), `.pi-filler-${randomUUID()}.docx`);
 	try {
 		await writeFile(temporary, packOfficePackage(pkg));
-		await load(temporary);
+		await inspect(temporary);
 		await rename(temporary, output);
 	} finally {
 		await rm(temporary, { force: true });
 	}
+}
+export async function publish(pkg: OfficePackage, output: string): Promise<void> {
+	validate(pkg);
+	await publishPackage(pkg, output, load);
 }

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, join, posix, resolve } from "node:path";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
-import { type OfficePackage, packOfficePackage, unpackOfficePackage } from "./ooxml.js";
+import { normalizeTarget, orderedXmlOptions, publishPackage, W } from "./docx-package.js";
+import { type OfficePackage as Package, unpackOfficePackage } from "./ooxml.js";
 
 export interface DocxPatchSet {
 	page?: { width?: number; height?: number; orientation?: "portrait" | "landscape" };
@@ -50,26 +51,14 @@ export interface DocxPatchResult {
 	written: boolean;
 }
 
-type Package = OfficePackage;
 type XmlObject = { children: XmlEntry[]; attributes: Record<string, string> };
 type XmlEntry = Record<string, unknown>;
 
-const WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const CORE_NS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
 const DC_NS = "http://purl.org/dc/elements/1.1/";
 
-const xmlOptions = {
-	ignoreAttributes: false,
-	attributeNamePrefix: "@_",
-	preserveOrder: true,
-	parseTagValue: false,
-	parseAttributeValue: false,
-	trimValues: false,
-	commentPropName: "#comment",
-	cdataPropName: "#cdata",
-};
-const parser = new XMLParser(xmlOptions);
-const builder = new XMLBuilder(xmlOptions);
+const parser = new XMLParser(orderedXmlOptions);
+const builder = new XMLBuilder(orderedXmlOptions);
 
 function wrap(entry: XmlEntry, key: string): XmlObject {
 	entry[":@"] ??= {};
@@ -95,10 +84,6 @@ function parseXml(bytes: Uint8Array | undefined, part: string): XmlObject {
 
 function serializeXml(value: XmlObject): Uint8Array {
 	return new TextEncoder().encode(builder.build(value.children));
-}
-
-function unpack(bytes: Uint8Array): Package {
-	return unpackOfficePackage(bytes, "DOCX");
 }
 
 function findAll(value: XmlObject, suffix: string, found: XmlObject[] = []): XmlObject[] {
@@ -365,7 +350,7 @@ function applyPatch(pkg: Package, patch: DocxPatchSet): string[] {
 	if (documentPatch) {
 		const document = parseXml(pkg["word/document.xml"], "word/document.xml");
 		const documentRoot = rootObject(document, "document");
-		const prefix = namespacePrefix(documentRoot, WORD_NS, "w");
+		const prefix = namespacePrefix(documentRoot, W, "w");
 		const sectPr = firstSection(document, prefix);
 
 		if (hasValues(patch.page)) patchPage(sectPr, patch.page ?? {}, prefix);
@@ -498,9 +483,7 @@ function validateRelationships(pkg: Package): void {
 		for (const relationship of findAll(root, "Relationship")) {
 			const target = attr(relationship, "Target");
 			if (!target || attr(relationship, "TargetMode") === "External") continue;
-			const normalized = target.startsWith("/")
-				? posix.normalize(target.slice(1))
-				: posix.normalize(posix.join(relationshipBase(part), target));
+			const normalized = normalizeTarget(relationshipBase(part), target);
 			if (!pkg[normalized]) {
 				throw new Error(`DOCX relationship target is missing: ${normalized}`);
 			}
@@ -519,7 +502,7 @@ function validatePackage(pkg: Package): void {
 }
 
 async function load(path: string): Promise<Package> {
-	return unpack(new Uint8Array(await readFile(resolve(path))));
+	return unpackOfficePackage(new Uint8Array(await readFile(resolve(path))), "DOCX");
 }
 
 export interface DocxReviewComment {
@@ -556,10 +539,7 @@ function relatedPart(pkg: Package, suffix: string, fallback: string): string {
 	if (bytes) {
 		for (const rel of findAll(parseXml(bytes, "word/_rels/document.xml.rels"), "Relationship")) {
 			if (attr(rel, "Type")?.endsWith(`/${suffix}`) && attr(rel, "TargetMode") !== "External") {
-				const target = attr(rel, "Target") ?? "";
-				return posix.normalize(
-					target.startsWith("/") ? target.slice(1) : posix.join("word", target),
-				);
+				return normalizeTarget("word", attr(rel, "Target") ?? "");
 			}
 		}
 	}
@@ -718,14 +698,7 @@ export async function patchDocx(
 	};
 	if (dryRun) return result;
 	const temporary = join(dirname(output), `.${output.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
-	await mkdir(dirname(output), { recursive: true });
-	try {
-		await writeFile(temporary, packOfficePackage(pkg));
-		await inspectDocx(temporary);
-		await rename(temporary, output);
-		result.written = true;
-		return result;
-	} finally {
-		await rm(temporary, { force: true });
-	}
+	await publishPackage(pkg, output, inspectDocx, temporary);
+	result.written = true;
+	return result;
 }
