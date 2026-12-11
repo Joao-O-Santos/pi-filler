@@ -76,7 +76,7 @@ combination and supply only its relevant fields:
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
 | PDF | `read` | `comments` | none |
 | PDF | `patch` | omitted | `output` and `pdf_comments` and/or `pdf_comment_edits`; optional `dry_run` |
-| PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; `export_backend` defaults to `libreoffice` (DOCX/PPTX/XLSX); `wordcraft` is DOCX-only and requires `wordcraft_review` |
+| PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; PPTX/XLSX default to `libreoffice` |
 | XLSX | `read` | `structure` | none |
 | XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
 | XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
@@ -391,30 +391,34 @@ pagination or Microsoft Word equivalence.
 
 ``` json
 {"format":"pdf", "action":"export",
- "path":"new-document.docx", "output":"new-document.pdf"}
+ "path":"review.docx", "output":"review.pdf", "wordcraft_review":"markup"}
 ```
 
-LibreOffice is the default (`export_backend: "libreoffice"`) for DOCX,
-PPTX and XLSX. For DOCX, explicitly choose WordCraft when you want to
-use its renderer and strict checks:
+DOCX export defaults to `wordcraft-cli` when available. Choose
+`wordcraft_review: "clean"` to omit printed review markup or `"markup"`
+to request printed comments and tracked changes. If the intended review
+visibility is unclear, confirm it rather than guessing; WordCraft
+requires this choice. It uses `--strict`, which refuses missing glyphs
+or missing/undecodable pictures reported by the renderer. It does not
+request field updates or accept a password. Inspect the PDF: `clean` is
+not a confidentiality sanitizer.
 
-``` json
-{"format":"pdf", "action":"export", "path":"review.docx",
- "output":"review.pdf", "export_backend":"wordcraft",
- "wordcraft_review":"markup"}
-```
+With neither backend nor review specified, DOCX silently uses
+LibreOffice only when `wordcraft-cli` is confirmed missing on `PATH`
+(POSIX). If a review mode was requested, export fails rather than
+substituting LibreOffice, which does not guarantee either WordCraft
+review mode. You can explicitly set `export_backend: "wordcraft"` for
+DOCX or `"libreoffice"` for DOCX/PPTX/XLSX. Explicit choices and probe
+or conversion errors never fall back. Do not pass `wordcraft_review`
+with explicit LibreOffice.
 
-WordCraft requires `wordcraft-cli` on `PATH` with `convert --strict` and
-`--markup` support. `wordcraft_review` is required with WordCraft and
-rejected elsewhere. Choose `clean` to omit printed review markup, or
-`markup` to request printed comments and tracked changes. Confirm which
-view is intended before sharing, and inspect the resulting PDF: `clean`
-is not a confidentiality sanitizer. WordCraft always uses `--strict`,
-which refuses missing glyphs or missing/undecodable pictures reported by
-the renderer. This route does not request field updates or accept a
-password. Neither backend silently falls back to the other. Export
-backend selection does not apply to Office image reads, XLSX
-recalculation, or other operations.
+PPTX and XLSX export still use LibreOffice only. Pandoc/Weavon handles
+semantic PPTX conversion, not slide rendering. XLSX renders workbook
+print pages; check visibility before sharing because print settings can
+include hidden sheets. Formula values in a PDF may differ from stored
+caches or Excel. GridCraft is not used for export or recalculation.
+Export backend selection does not apply to Office image reads or other
+operations.
 
 Inputs are copied under neutral names to private temporary directories;
 LibreOffice also uses an isolated profile. Export errors omit backend
@@ -434,12 +438,11 @@ exposing their paths. Treat exported PDFs (including XLSX print pages)
 as sensitive as their inputs. Use only trusted local files and
 executables; staging is not sandboxing.
 
-There is no `dry_run`, page selection, in-place export, or automatic
-renderer selection. No backend guarantees Microsoft Office fidelity or
-detects orphaned blocks or overflow. Use PDF image reads separately for
-visual inspection. Use Pandoc (or Weavon as `pandoc`) for semantic text
-conversion and generation, and docxquisite only for the supported narrow
-tracked edit.
+There is no `dry_run`, page selection, or in-place export. No backend
+guarantees Microsoft Office fidelity or detects orphaned blocks or
+overflow. Use PDF image reads separately for visual inspection. Use
+Pandoc (or Weavon as `pandoc`) for semantic text conversion and
+generation, and docxquisite only for the supported narrow tracked edit.
 
 ## XLSX operations and privacy
 
@@ -639,19 +642,21 @@ Required for the corresponding operations:
 
 - `pandoc` (or Weavon available under that name) for DOCX/PPTX text
   conversion, search, and generation;
-- `libreoffice` for default Office PDF export, Office image reads, and
-  XLSX recalculation (isolated temporary profiles);
+- `libreoffice` for PPTX/XLSX PDF export, DOCX PDF export when selected
+  or eligible for fallback, Office image reads, and XLSX recalculation
+  (isolated temporary profiles);
 - [WordCraft](https://github.com/storytold/wordcraft)'s `wordcraft-cli`
-  for explicitly selected DOCX PDF export only (not the desktop app);
-  pi-filler does not install or download it;
+  for preferred or explicitly selected DOCX PDF export (not the desktop
+  app); pi-filler does not install or download it;
 - `pdftotext` for PDF text extraction and comment anchoring;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
 - `pdfgrep` for page-aware PDF search; and
 - separately installed `docxquisite` on `PATH` for DOCX tracked
   replacement only.
 
-A missing executable produces an explicit error naming the unavailable
-program.
+Missing required executables produce an error. For automatic DOCX
+export, eligible missing-WordCraft fallback is silent; the result still
+names the actual renderer.
 
 ## Development and release
 

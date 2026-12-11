@@ -4,9 +4,13 @@
 
 ### Added
 
-- Explicit WordCraft DOCX-to-PDF export with strict rendering checks and
-  required clean/markup visibility. LibreOffice remains the default;
-  backend failures never switch renderers.
+- Strict WordCraft DOCX-to-PDF export with required clean/markup
+  visibility. DOCX now prefers WordCraft; automatic fallback to
+  LibreOffice is silent only if the CLI is confirmed missing and no
+  review mode is requested. Explicit backend choices and probe or
+  conversion failures never switch renderers. PPTX and XLSX still use
+  LibreOffice for PDF export; GridCraft's all-sheets PDF option dropped
+  a disjoint print area in synthetic verification.
 
 ### Fixed
 

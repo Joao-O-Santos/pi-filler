@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import extension, { executeFiller } from "../src/index.js";
+import extension, { executeFiller, fillerSchema } from "../src/index.js";
 import { directory, documentAt, fixture, p } from "./docx-edit-fixture.js";
 
 test("new operation contract rejects irrelevant fields before file access and advertises units/limitations", async () => {
@@ -44,8 +44,12 @@ test("new operation contract rejects irrelevant fields before file access and ad
 			guidelines = tool.promptGuidelines;
 		},
 	} as never);
+	const props = fillerSchema.properties as unknown as Record<string, Record<string, unknown>>;
+	assert.match(String(props.export_backend.description), /DOCX prefers wordcraft/);
+	assert.match(String(props.wordcraft_review.description), /Ask if unclear/);
 	for (const requirement of [
-		/action export.*export_backend: wordcraft.*wordcraft_review: clean.*markup.*No fallback/,
+		/action export.*ask the user.*wordcraft_review.*clean.*markup.*only with no explicit backend or review request.*errors never fall back/,
+		/PPTX and XLSX use LibreOffice.*not slide rendering.*formula values may differ/,
 		/action export.*trusted, stable destination directory.*Cleanup failure.*private temporary files may remain/,
 		/docx_compose/,
 		/docx_layout/,
@@ -79,7 +83,15 @@ test("export backend and review selection reject unsupported calls before file a
 			{ export_backend: "wordcraft", wordcraft_review: "markup", path: "/missing.pptx" },
 			/requires DOCX/,
 		],
-		[{ wordcraft_review: "clean" }, /requires export_backend=wordcraft/],
+		[{ wordcraft_review: "invalid" }, /requires wordcraft_review/],
+		[
+			{ export_backend: "libreoffice", wordcraft_review: "clean" },
+			/requires DOCX export with default backend or WordCraft/,
+		],
+		[
+			{ path: "/missing.xlsx", wordcraft_review: "clean" },
+			/requires DOCX export with default backend or WordCraft/,
+		],
 		[
 			{ action: "read", view: "image", export_backend: "libreoffice" },
 			/does not accept export_backend/,

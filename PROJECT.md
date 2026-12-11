@@ -22,17 +22,18 @@ patches operate on OOXML inside their packages. XLSX operations parse
 workbook OOXML and CSV data locally, mutate only needed package parts,
 and return structural metadata rather than spreadsheet contents.
 
-LibreOffice provides optional Office-to-PDF rendering for image reads
-and is the default for explicit final PDF export. WordCraft is an
-optional, explicitly selected strict DOCX-to-PDF renderer with a
-required review-visibility choice and no fallback. Neither renderer
-establishes Microsoft Office fidelity. Docxquisite remains a narrow
-tracked-edit tool, not a conversion backend. Template-oriented DOCX
-operations include restricted cover/body composition, indexed explicit
-story formatting, row cloning, and image bounding. PDF comments add
-highlight annotations to existing text, and can list and edit text on
-supported existing annotations. General PDF writing, deleting comments,
-forms, and other PDF patching are outside the current scope.
+LibreOffice provides Office-to-PDF rendering for image reads and final
+PPTX/XLSX PDF export. Final DOCX PDF export prefers strict WordCraft
+with an explicit review-visibility choice; missing-binary fallback to
+LibreOffice is allowed only with neither backend nor review specified.
+Neither renderer establishes Microsoft Office fidelity. Docxquisite
+remains a narrow tracked-edit tool, not a conversion backend.
+Template-oriented DOCX operations include restricted cover/body
+composition, indexed explicit story formatting, row cloning, and image
+bounding. PDF comments add highlight annotations to existing text, and
+can list and edit text on supported existing annotations. General PDF
+writing, deleting comments, forms, and other PDF patching are outside
+the current scope.
 
 ## Constraints
 
@@ -75,8 +76,9 @@ The current pre-1.0 source implements:
   keep-chain/page-break controls, safe row cloning and two-dimensional
   DrawingML image bounds;
 - explicit Office-to-PDF export with validated output, backend/version,
-  and page counts: default LibreOffice with isolated profiles, or strict
-  WordCraft for DOCX with explicit clean/markup visibility;
+  and page counts: DOCX prefers strict WordCraft with explicit
+  clean/markup visibility; LibreOffice uses isolated profiles for other
+  exports and eligible missing-WordCraft fallback;
 - deterministic regression tests for the supported surface;
 - content-free XLSX layout inspection, mapped CSV-to-template filling,
   primitive automatic typing, formula and merged-range protection,
@@ -241,6 +243,36 @@ interpretation only when the task actually requires semantic inspection.
 
 ## Immediate next step
 
+GridCraft XLSX PDF export is deferred. On synthetic workbooks, the
+installed GridCraft 0.20.0 `convert` and `run --out` rendered only the
+active worksheet. `file.exportPdf` with `sheets: "all"` rendered both
+visible worksheets in workbook order while omitting hidden rows,
+columns, and hidden/very-hidden sheets. However, both `file.exportPdf`
+and `file.print` with `sheets: "all"` silently dropped the second of two
+disjoint print areas on the first visible sheet (two pages instead of
+three), while LibreOffice 26.8.3.1 printed both areas. To reproduce, put
+distinct synthetic markers in A1 and A4 of a sheet named `First`, set
+its local `_xlnm.Print_Area` to `First!$A$1:$A$1,First!$A$4:$A$4`, and
+add a second visible sheet with a marker. Compare the PDF from this
+command with the ordinary LibreOffice PDF export using `pdftotext`:
+
+``` sh
+gridcraft-cli run --in input.xlsx --quiet \
+  --cmd 'file.exportPdf={"path":"gridcraft.pdf","sheets":"all"}'
+```
+
+A successful exit and a loadable PDF were not evidence of complete print
+coverage. With a separate synthetic manual-calculation workbook,
+GridCraft printed 3 for `1+2` where LibreOffice printed the stored cache
+925. Even a future GridCraft PDF route must warn that formulas may be
+recalculated and differ from stored caches or Excel. Revisit when a
+headless route can faithfully render all visible print areas, and test
+hidden/filtered rows, columns and sheets alongside print areas. Neither
+automatic nor explicit GridCraft PDF routing is exposed. The existing
+LibreOffice route is unchanged and is not a visibility filter: with
+explicit print areas on every sheet of a synthetic workbook, LibreOffice
+printed hidden and very-hidden sheets. Inspect PDFs before sharing.
+
 GridCraft XLSX recalculation is deferred. Its headless CLI can run
 `formulas.calculateNow={}` and save XLSX, but a successful save does not
 establish that every exported cache is a fresh, faithful result. In a
@@ -250,7 +282,7 @@ text (including empty text), booleans and division errors exported as
 expected. To reproduce the failures, start with the synthetic workbook
 in `test/xlsx-recalc.test.ts` and run the CLI as follows:
 
-```sh
+``` sh
 gridcraft-cli run --in input.xlsx --cmd 'formulas.calculateNow={}' \
   --cmd 'formulas.errorChecking={}' --out output.xlsx
 ```
@@ -269,10 +301,10 @@ circle but did not report the skipped formula; its error entries are
 bounded and include formula text. The existing cache graft cannot rely
 on either signal as a complete result contract. Revisit with a strict
 headless API that identifies each freshly evaluated scalar cache and
-refuses skipped calculations, spills and unrepresentable errors, or
-with a separately justified restricted input profile and tests proving
-the same guarantees. No GridCraft route or automatic fallback is
-exposed; LibreOffice behavior is unchanged.
+refuses skipped calculations, spills and unrepresentable errors, or with
+a separately justified restricted input profile and tests proving the
+same guarantees. No GridCraft route or automatic fallback is exposed;
+LibreOffice behavior is unchanged.
 
 Template layout implementation is complete for the bounded operations
 above. Effective-style resolution, generic OOXML merging, contact
@@ -316,6 +348,14 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+DOCX default routing passed `make verify` with 255 tests passed and one
+skipped (`docxquisite` unavailable); the real WordCraft test ran.
+`make site` and `git diff --check` passed. For the synthetic review
+fixture, Poppler confirmed WordCraft 0.21.0 clean included inserted text
+but not deletions or the comment; markup included all three. Ordinary
+LibreOffice 26.8.3.1 export included the deletion but not the comment,
+so it matched neither requested WordCraft review mode on this fixture.
 
 PDF export path and cleanup regressions failed on the previous code and
 passed after the fixes. `make verify` passed: 253 passed, one skipped

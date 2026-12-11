@@ -9,7 +9,7 @@ import { exportOfficePdf } from "../src/office-export.js";
 async function setup(t: test.TestContext) {
 	const dir = await mkdtemp(join(tmpdir(), "pi-filler-export-test-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const input = join(dir, "input.docx"),
+	const input = join(dir, "input.pptx"),
 		output = join(dir, "result.pdf"),
 		fixture = join(dir, "fixture.pdf");
 	await writeFile(input, "unchanged source");
@@ -66,25 +66,24 @@ test("PDF export preserves old output for missing/invalid products and backend/v
 	}
 	for (const [source, dest] of [
 		[input, input],
-		[input, output.replace(".pdf", ".docx")],
-		[input.replace(".docx", ".txt"), output],
+		[input, output.replace(".pdf", ".pptx")],
+		[input.replace(".pptx", ".txt"), output],
 	])
 		await assert.rejects(exportOfficePdf(source, dest, { env }));
 });
 
-test("explicit LibreOffice XLSX export does not return spreadsheet diagnostics", async (t) => {
+test("default and explicit XLSX export use LibreOffice without returning diagnostics", async (t) => {
 	const { dir, output, env } = await setup(t);
 	const input = join(dir, "workbook.xlsx");
 	await writeFile(input, "synthetic spreadsheet contents");
-	await assert.rejects(
-		exportOfficePdf(input, output, {
-			backend: "libreoffice",
-			env: { ...env, FAIL_EXPORT: "1" },
-		}),
-		{ message: "LibreOffice PDF conversion failed (exit 2)" },
-	);
-	assert.equal(await readFile(output, "utf8"), "prior output");
-	assert.match(await readFile(env.EXPORT_LOG, "utf8"), /source\.xlsx\n$/);
+	for (const backend of [undefined, "libreoffice"] as const) {
+		await assert.rejects(
+			exportOfficePdf(input, output, { backend, env: { ...env, FAIL_EXPORT: "1" } }),
+			{ message: "LibreOffice PDF conversion failed (exit 2)" },
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+		assert.match(await readFile(env.EXPORT_LOG, "utf8"), /source\.xlsx\n$/);
+	}
 });
 
 test("PDF export cancellation and timeout do not publish", async (t) => {

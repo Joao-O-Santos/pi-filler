@@ -11,7 +11,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { distinct } from "./docx-package.js";
@@ -36,6 +36,23 @@ async function canonicalDirectory(path: string): Promise<string> {
 	}
 }
 
+// Spawn ENOENT can also mean a missing interpreter for a present executable.
+async function wordcraftAbsent(cwd: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+	// Only use a search we can verify; Windows spawn also searches system locations.
+	if (process.platform === "win32") return false;
+	if (!(await stat(cwd)).isDirectory()) return false;
+	for (const dir of (env.PATH ?? "/usr/bin:/bin").split(delimiter)) {
+		try {
+			// Do not normalize '..': PATH can traverse directory symlinks.
+			await lstat(`${isAbsolute(dir) ? dir : `${cwd}/${dir}`}/wordcraft-cli`);
+			return false;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+	}
+	return true;
+}
+
 export async function exportOfficePdf(
 	inputPath: string,
 	outputPath: string,
@@ -44,23 +61,24 @@ export async function exportOfficePdf(
 	const input = resolve(inputPath),
 		output = resolve(outputPath);
 	const extension = extname(input).toLowerCase();
-	const backend = options.backend === undefined ? "libreoffice" : options.backend;
-	if (backend !== "libreoffice" && backend !== "wordcraft")
+	const backend = options.backend;
+	if (backend !== undefined && backend !== "libreoffice" && backend !== "wordcraft")
 		throw new Error("export_backend must be libreoffice or wordcraft");
-	const wordcraft = backend === "wordcraft";
+	let wordcraft = extension === ".docx" && backend !== "libreoffice";
 	const review = options.wordcraftReview;
-	if (wordcraft) {
-		if (extension !== ".docx") throw new Error("WordCraft PDF export requires DOCX input");
-		if (review !== "clean" && review !== "markup")
-			throw new Error("WordCraft PDF export requires wordcraft_review=clean or markup");
-	} else if (review !== undefined) {
-		throw new Error("wordcraft_review requires export_backend=wordcraft");
-	}
+	const reviewRequired = "WordCraft PDF export requires wordcraft_review=clean or markup";
+	if (backend === "wordcraft" && extension !== ".docx")
+		throw new Error("WordCraft PDF export requires DOCX input");
+	if (review !== undefined && !wordcraft)
+		throw new Error("wordcraft_review requires DOCX export with default backend or WordCraft");
+	if (
+		(backend === "wordcraft" || review !== undefined) &&
+		review !== "clean" &&
+		review !== "markup"
+	)
+		throw new Error(reviewRequired);
 	if (![".docx", ".pptx", ".xlsx"].includes(extension) || extname(output).toLowerCase() !== ".pdf")
 		throw new Error("PDF export requires DOCX/PPTX/XLSX input and a .pdf output");
-
-	const name = wordcraft ? "WordCraft" : "LibreOffice";
-	const executable = wordcraft ? "wordcraft-cli" : "libreoffice";
 	let temporary: string | undefined;
 	let publicationDir: string | undefined;
 	let backendVersion = "";
@@ -76,27 +94,47 @@ export async function exportOfficePdf(
 		await distinct(destination, [input, source]);
 		failure = "Could not create PDF export staging directory";
 		temporary = await mkdtemp(join(tmpdir(), "pi-filler-export-"));
-		const env = wordcraft ? { ...(options.env ?? process.env) } : options.env;
-		if (wordcraft) delete env?.WORDCRAFT_PASSWORD;
-		const commandOptions = {
-			...options,
-			cwd: temporary,
-			env,
-			stdin: undefined,
-			maxBufferBytes: options.maxBufferBytes ?? (wordcraft ? 64 * 1024 : undefined),
-		};
-		failure = `${name} version probe failed or timed out`;
-		const version = await runCommand(executable, ["--version"], commandOptions);
-		backendVersion = version.stdout.toString("utf8").trim().slice(0, 200);
-		if (version.code !== 0 || !backendVersion) throw new Error();
+		const baseOptions = { ...options, cwd: temporary, stdin: undefined };
+		let commandOptions = baseOptions;
 		if (wordcraft) {
-			if (!/^wordcraft-cli \d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(backendVersion)) throw new Error();
+			const env = { ...(options.env ?? process.env) };
+			delete env.WORDCRAFT_PASSWORD;
+			commandOptions = { ...baseOptions, env, maxBufferBytes: options.maxBufferBytes ?? 64 * 1024 };
+			failure = "WordCraft version probe failed or timed out";
+			try {
+				const version = await runCommand("wordcraft-cli", ["--version"], commandOptions);
+				const reported = version.stdout.toString("utf8").trim();
+				if (version.code !== 0 || !/^wordcraft-cli \d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(reported))
+					throw new Error();
+				backendVersion = reported.slice(0, 200);
+			} catch (error) {
+				if (backend !== undefined || !(error instanceof MissingExecutableError)) throw error;
+				if (!(await wordcraftAbsent(temporary, env))) throw new Error();
+				if (review !== undefined) {
+					failure =
+						"WordCraft is unavailable; LibreOffice cannot guarantee the requested wordcraft_review";
+					throw new Error();
+				}
+				wordcraft = false;
+				commandOptions = baseOptions;
+			}
+		}
+		const name = wordcraft ? "WordCraft" : "LibreOffice";
+		const executable = wordcraft ? "wordcraft-cli" : "libreoffice";
+		if (wordcraft) {
+			failure = reviewRequired;
+			if (review === undefined) throw new Error();
 			failure =
 				"WordCraft capability probe failed or timed out (requires convert --strict and --markup)";
 			const help = await runCommand(executable, ["convert", "--help"], commandOptions);
 			const usage = help.stdout.toString("utf8").match(/^\s*wordcraft-cli convert [^\n]*/m)?.[0];
 			if (help.code !== 0 || !usage?.includes("[--strict]") || !usage.includes("[--markup]"))
 				throw new Error();
+		} else {
+			failure = "LibreOffice version probe failed or timed out";
+			const version = await runCommand(executable, ["--version"], commandOptions);
+			backendVersion = version.stdout.toString("utf8").trim().slice(0, 200);
+			if (version.code !== 0 || !backendVersion) throw new Error();
 		}
 
 		const staged = join(temporary, `source${extension}`);
@@ -172,6 +210,7 @@ export async function exportOfficePdf(
 		if (cleanupFailed) throw new Error(`${exportError.message} (${CLEANUP_WARNING})`);
 		throw exportError;
 	}
+	const name = wordcraft ? "WordCraft" : "LibreOffice";
 	const warnings = [
 		`${name} rendering is not Microsoft Office layout equivalence. Page count does not detect orphaned blocks or overflow; inspect page images.`,
 	];

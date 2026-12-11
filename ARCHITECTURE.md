@@ -22,10 +22,10 @@ restricted cover/body composition. PPTX supports text, formatting, and
 image reads; text search; GFM-to-PPTX writes; and narrow OOXML patches.
 PDF supports text and image reads, text search, and highlight comments
 on existing text, their edits, and listing. PDF export takes a
-DOCX/PPTX/XLSX source with LibreOffice (default), or DOCX with explicit
-WordCraft selection. XLSX supports content-free structure and image
-reads, CSV-to-template writes, formatting/layout patches, and restricted
-explicit formula patches.
+DOCX/PPTX/XLSX source. DOCX prefers WordCraft with an explicit review
+mode; PPTX and XLSX use LibreOffice. XLSX supports content-free
+structure and image reads, CSV-to-template writes, formatting/layout
+patches, and restricted explicit formula patches.
 
 Schema construction and static input inference both use TypeBox. Enums
 remain flat string enums for provider compatibility.
@@ -79,11 +79,12 @@ normalizes errors and missing-executable messages.
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
 that name). PDF read/search/render use `pdftotext`, `pdfgrep`, or
-`pdftocairo`. LibreOffice handles Office image rendering, default PDF
-export and XLSX recalculation. Each conversion passes a separate
-temporary `UserInstallation` file URL, preventing reuse of a live user
-profile or another conversion's profile. Profiles and temporary PDFs are
-removed on success, failure, or cancellation.
+`pdftocairo`. LibreOffice handles Office image rendering, PPTX/XLSX PDF
+export, selected or eligible fallback DOCX PDF export, and XLSX
+recalculation. Each LibreOffice conversion passes a separate temporary
+`UserInstallation` file URL, preventing reuse of a live user profile or
+another conversion's profile. Profiles and temporary PDFs are removed on
+success, failure, or cancellation.
 
 ## PDF
 
@@ -263,7 +264,9 @@ animation, themes, or every object.
 
 PPTX image reads convert the presentation to PDF through LibreOffice,
 then use the common PDF renderer to create numbered PNG slide images.
-Page ranges are 1-based and inclusive.
+Page ranges are 1-based and inclusive. Final PPTX PDF export also uses
+LibreOffice; Pandoc/Weavon semantic conversion does not render slides.
+There is no DeckCraft route.
 
 ## PPTX OOXML
 
@@ -383,14 +386,30 @@ repository.
 
 ## Final PDF export
 
-Only `format=pdf, action=export` accepts `export_backend`. Omission or
-`libreoffice` selects LibreOffice for DOCX/PPTX/XLSX. `wordcraft`
-selects the headless `wordcraft-cli` for DOCX only and requires
-`wordcraft_review`: `clean` omits printed markup, `markup` passes
-`--markup` to request printed comments and tracked changes. Clean is not
-sanitization; inspect the PDF before sharing. LibreOffice does not
-accept the WordCraft review field. No fallback or automatic selection
-occurs; Office image reads and XLSX recalculation still use LibreOffice.
+Only `format=pdf, action=export` accepts `export_backend`. DOCX uses the
+headless `wordcraft-cli` by default, or when `wordcraft` is explicitly
+selected. WordCraft requires `wordcraft_review`: `clean` omits printed
+markup, `markup` passes `--markup` to request printed comments and
+tracked changes. An unspecified review choice fails if WordCraft is
+selected. Clean is not sanitization; inspect before sharing. Explicit
+`libreoffice` does not accept `wordcraft_review`.
+
+Only automatic DOCX export with no requested review mode can switch to
+LibreOffice, and only if spawning the initial WordCraft version probe
+reports a missing executable and the POSIX `PATH` search confirms no
+candidate. This avoids treating a present script with a missing
+interpreter as absent; on Windows, where spawn has other search
+locations, missing-binary detection fails closed. A requested review
+mode fails without conversion when WordCraft is absent: LibreOffice
+cannot guarantee the same omission or inclusion of markup. No explicit
+backend choice, failed probe after launch, or conversion error triggers
+fallback. Results identify the actual backend without a separate
+missing-binary fallback notice.
+
+PPTX/XLSX PDF export, Office image reads, and XLSX recalculation still
+use LibreOffice. GridCraft is not selectable: its all-sheets PDF option
+dropped a disjoint print area in synthetic verification (see Project).
+XLSX PDF formula values may differ from stored caches or Excel.
 
 `office-export.ts` probes the selected executable's version before
 copying the input. WordCraft also checks that the `convert` usage

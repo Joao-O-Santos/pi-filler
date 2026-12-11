@@ -211,7 +211,7 @@ test("synthetic styled shell composes, retains package assets and renders to PDF
 	assert.match(outputText, /MockPanel/);
 	assert.doesNotMatch(outputText, /Fabricated obsolete suffix|REPLACE_BODY/);
 	const result = await executeFiller(
-		{ format: "pdf", action: "export", path: final, output: pdf },
+		{ format: "pdf", action: "export", path: final, output: pdf, export_backend: "libreoffice" },
 		dir,
 	);
 	const evidence = JSON.parse(result.text);

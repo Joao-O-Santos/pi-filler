@@ -6,7 +6,6 @@ import fs, {
 	mkdtemp,
 	readdir,
 	readFile,
-	rename,
 	rm,
 	stat,
 	symlink,
@@ -52,6 +51,7 @@ fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({args, cwd, files: fs
 if (process.env.WORDCRAFT_PASSWORD) process.exit(1);
 if (args[0] === '--version') {
   console.log(mode === 'badVersion' ? 'synthetic private diagnostics' : 'wordcraft-cli 0.21.0');
+  if (mode === 'disappears') fs.unlinkSync(process.argv[1]);
   process.exit(0);
 }
 if (args[1] === '--help') {
@@ -164,9 +164,54 @@ test("explicit WordCraft routes both review modes, probes before staging and ret
 	await assert.rejects(stat(fallback), /ENOENT/);
 });
 
+test("default DOCX export only falls back if WordCraft is absent and review is unspecified", async (t) => {
+	const { dir, input, output, calls, fallback } = await fake(t);
+	const executable = join(dir, "wordcraft-cli");
+	const env = { PATH: dir };
+	await assert.rejects(exportOfficePdf(input, output, { env }), /requires wordcraft_review/);
+	assert.deepEqual(
+		(await logged(calls)).map(({ args }) => args),
+		[["--version"]],
+	);
+	assert.equal(await readFile(output, "utf8"), "prior output");
+
+	await writeFile(executable, "#!/nonexistent/synthetic-interpreter\n");
+	await assert.rejects(exportOfficePdf(input, output, { env }), /WordCraft version probe failed/);
+	await chmod(executable, 0o644);
+	await assert.rejects(exportOfficePdf(input, output, { env }), /WordCraft version probe failed/);
+	await rm(executable);
+	for (const wordcraftReview of ["clean", "markup"] as const) {
+		await assert.rejects(
+			exportOfficePdf(input, output, { env, wordcraftReview }),
+			/LibreOffice cannot guarantee the requested wordcraft_review/,
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+	}
+	await assert.rejects(stat(fallback), /ENOENT/);
+
+	await writeFile(
+		join(dir, "libreoffice"),
+		`#!${process.execPath}
+const fs = require('node:fs');
+if (process.argv[2] === '--version') console.log('LibreOffice test-backend');
+else fs.copyFileSync(${JSON.stringify(join(dir, "fixture.pdf"))}, 'source.pdf');
+`,
+	);
+	const result = await exportOfficePdf(input, output, { env });
+	assert.deepEqual(result.backend, { name: "LibreOffice", version: "LibreOffice test-backend" });
+	assert.ok(!("wordcraftReview" in result));
+	assert.doesNotMatch(result.warnings.join("\n"), /fallback|WordCraft/i);
+	assert.equal(result.pageCount, 1);
+
+	// Explicit LibreOffice bypasses even a broken wordcraft-cli.
+	await writeFile(executable, "#!/nonexistent/synthetic-interpreter\n", { mode: 0o755 });
+	const explicit = await exportOfficePdf(input, output, { env, backend: "libreoffice" });
+	assert.deepEqual(explicit.backend, result.backend);
+});
+
 test("WordCraft failures are private, never fall back, and preserve the source and old PDF", async (t) => {
 	const { dir, input, output, calls, fallback } = await fake(t);
-	const options = { backend: "wordcraft", wordcraftReview: "clean" } as const;
+	const options = { wordcraftReview: "clean" } as const;
 	for (const [mode, reason] of [
 		["badVersion", /version probe/],
 		["noStrict", /capability probe/],
@@ -193,9 +238,12 @@ test("WordCraft failures are private, never fall back, and preserve the source a
 		);
 		assert.equal(await readFile(output, "utf8"), "prior output");
 	}
-	await rename(join(dir, "wordcraft-cli"), join(dir, "unused-cli"));
 	await assert.rejects(
-		exportOfficePdf(input, output, { ...options, env: { PATH: dir } }),
+		exportOfficePdf(input, output, { ...options, env: { PATH: dir, TEST_MODE: "disappears" } }),
+		/wordcraft-cli.*not found/,
+	);
+	await assert.rejects(
+		exportOfficePdf(input, output, { ...options, backend: "wordcraft", env: { PATH: dir } }),
 		/wordcraft-cli.*not found/,
 	);
 	const entries = await logged(calls);
@@ -315,12 +363,13 @@ test("real WordCraft strict DOCX export honors review visibility on synthetic ma
 				action: "export",
 				path,
 				output,
-				export_backend: "wordcraft",
+				...(review === "markup" ? { export_backend: "wordcraft" } : {}),
 				wordcraft_review: review,
 			},
 			dir,
 		);
 		assert.equal(result.details.pageCount, 1);
+		assert.equal(result.details.wordcraftReview, review);
 		const { text } = await readPdfText(output);
 		assert.match(text, /Sample paragraph/);
 		assert.match(text, /Inserted/);
