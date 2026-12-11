@@ -1,15 +1,12 @@
-import { createReadStream } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import { buffer } from "node:stream/consumers";
-import { unzipSync, zipSync } from "fflate";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { CT, type Element, elements, is, parse, R, REL } from "./docx-package.js";
+import { type RunCommandOptions, runCommand } from "./process.js";
 import { parseCellAddress } from "./xlsx.js";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const WORKBOOK = "xl/workbook.xml";
 export const MAX_GRIDCRAFT_XLSX_BYTES = 128 * 1024 * 1024;
-const MAX_PARTS = 16_384;
-const MAX_METADATA_BYTES = 4 * 1024 * 1024;
 // GridCraft 0.20.0 truncates its print plan at 2,000 pages without an error.
 const PAGE_CEILING = 2000;
 
@@ -63,53 +60,50 @@ interface PrintSheet {
 	area?: Rectangle;
 }
 
-// Parse only the XML metadata that selects what prints. Rewrite the private
-// archive using the checked ZIP member view rather than passing the original
-// ZIP filename encodings and local/central-directory metadata to GridCraft.
+// Run the shipped TypeScript with the same loader Pi uses, in a killable child.
 export async function prepareXlsxPrint(
 	path: string,
 	renderInput: string,
-	signal?: AbortSignal,
+	options: Pick<RunCommandOptions, "signal" | "timeoutMs"> = {},
 ): Promise<PrintSheet[]> {
-	// The inclusive end also detects growth past the limit after the caller's stat.
-	const input = await buffer(createReadStream(path, { end: MAX_GRIDCRAFT_XLSX_BYTES, signal }));
-	if (input.length > MAX_GRIDCRAFT_XLSX_BYTES) refuse();
-	const parts = new Map<string, string>();
-	let expandedSize = 0;
-	const metadata = new Set([
-		WORKBOOK,
-		"_rels/.rels",
-		"xl/_rels/workbook.xml.rels",
-		"[Content_Types].xml",
-	]);
-	const pkg = unzipSync(input, {
-		filter({ name, originalSize, size, compression }) {
-			const lower = name.toLowerCase();
-			expandedSize += originalSize;
-			if (
-				parts.size >= MAX_PARTS ||
-				expandedSize > MAX_GRIDCRAFT_XLSX_BYTES ||
-				(compression === 0 && size !== originalSize) ||
-				(metadata.has(name) && originalSize > MAX_METADATA_BYTES) ||
-				parts.has(lower) ||
-				(name !== "[Content_Types].xml" && !/^[\w./-]+$/.test(name)) ||
-				name.startsWith("/") ||
-				name.split("/").some((part) => part === "." || part === "..") ||
-				name.includes("//") ||
-				/(?:^|\/)(?:externallinks\/|vbaproject[^/]*|macrosheets\/|_xmlsignatures\/)/.test(lower) ||
-				name === "__proto__"
-			)
-				refuse();
-			parts.set(lower, name);
-			return true;
+	const stage = new URL("./xlsx-print-stage.ts", import.meta.url);
+	const result = await runCommand(
+		process.execPath,
+		[
+			"--max-old-space-size=256",
+			"--input-type=commonjs",
+			"-e",
+			`
+async function stage() {
+  const { createJiti } = require(process.argv[2]);
+  const entry = process.argv[1];
+  const { stageXlsxPrint } = createJiti(entry, { fsCache: false })(entry);
+  const paths = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+  process.stdout.write(JSON.stringify(await stageXlsxPrint(...paths)));
+}
+stage().catch(() => { process.exitCode = 1; });`,
+			stage.href,
+			createRequire(import.meta.url).resolve("jiti"),
+		],
+		{
+			...options,
+			cwd: dirname(renderInput),
+			// Jiti's source ranges cannot be merged with tsx's native test coverage.
+			env: { ...process.env, NODE_V8_COVERAGE: undefined },
+			stdin: JSON.stringify([path, renderInput]),
+			maxBufferBytes: 8 * 1024 * 1024,
 		},
-	});
-	if (
-		Object.keys(pkg).length !== parts.size ||
-		Object.values(pkg).reduce((size, bytes) => size + bytes.length, 0) !== expandedSize
-	)
-		refuse();
-	const types = parse(pkg["[Content_Types].xml"], "package content types");
+	);
+	if (result.code !== 0 || result.stderr.length) refuse();
+	return JSON.parse(result.stdout.toString("utf8"));
+}
+
+// Parse only the XML metadata that selects what prints.
+export function inspectPrintSheets(
+	pkg: ReadonlyMap<string, Uint8Array>,
+	parts: ReadonlyMap<string, string>,
+): PrintSheet[] {
+	const types = parse(pkg.get("[Content_Types].xml"), "package content types");
 	if (types.name !== "Types" || !is(types, CT, "Types")) refuse();
 	const declarations = elements(types.children, types.ns);
 	const workbookTypes = declarations.filter(
@@ -132,7 +126,7 @@ export async function prepareXlsxPrint(
 		)
 	)
 		refuse();
-	const rootRels = relationships(parse(pkg["_rels/.rels"], "package relationships"));
+	const rootRels = relationships(parse(pkg.get("_rels/.rels"), "package relationships"));
 	const documents = [...rootRels.values()].filter(({ type }) => /\/officeDocument$/i.test(type));
 	if (
 		documents.length !== 1 ||
@@ -140,7 +134,7 @@ export async function prepareXlsxPrint(
 		![WORKBOOK, `/${WORKBOOK}`].includes(documents[0].target)
 	)
 		refuse();
-	const workbook = parse(pkg[WORKBOOK], "workbook");
+	const workbook = parse(pkg.get(WORKBOOK), "workbook");
 	if (workbook.name !== "workbook" || !is(workbook, MAIN, "workbook")) refuse();
 	const top = elements(workbook.children, workbook.ns);
 	const sheetLists = top.filter((node) => is(node, MAIN, "sheets"));
@@ -158,7 +152,9 @@ export async function prepareXlsxPrint(
 		)
 	)
 		refuse();
-	const rels = relationships(parse(pkg["xl/_rels/workbook.xml.rels"], "workbook relationships"));
+	const rels = relationships(
+		parse(pkg.get("xl/_rels/workbook.xml.rels"), "workbook relationships"),
+	);
 	const usedParts = new Set<string>(),
 		names = new Set<string>(),
 		ids = new Set<string>();
@@ -206,8 +202,6 @@ export async function prepareXlsxPrint(
 		if (!/^(?:0|[1-9]\d*)$/.test(scope) || !sheet || sheet.area) refuse();
 		sheet.area = parsePrintArea(node.children.map((entry) => entry["#text"]).join(""), sheet.name);
 	}
-	signal?.throwIfAborted();
-	await writeFile(renderInput, zipSync(pkg, { level: 0 }), { mode: 0o600, signal });
 	return sheets;
 }
 

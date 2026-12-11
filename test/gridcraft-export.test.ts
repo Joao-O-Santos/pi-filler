@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
 	chmod,
 	lstat,
+	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
@@ -11,14 +12,16 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { PDFDocument } from "@cantoo/pdf-lib";
+import { unzipSync, zipSync } from "fflate";
 import { executeFiller } from "../src/index.js";
 import { exportOfficePdf } from "../src/office-export.js";
 import { packOfficePackage } from "../src/ooxml.js";
 import { runCommand } from "../src/process.js";
-import { MAX_GRIDCRAFT_XLSX_BYTES } from "../src/xlsx-print.js";
+import { stageXlsxPrint } from "../src/xlsx-print-stage.js";
+import { MAX_GRIDCRAFT_XLSX_BYTES, prepareXlsxPrint } from "../src/xlsx-print.js";
 
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const rel = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -156,6 +159,108 @@ test("XLSX LibreOffice fallback requires an absent GridCraft executable and no e
 	assert.doesNotMatch(explicit.warnings.join(" "), /GridCraft/);
 });
 
+test("An ambiguous PATH cannot authorize automatic LibreOffice fallback", {
+	skip: process.platform === "win32",
+}, async (t) => {
+	const { dir, input, output, env } = await setup(t);
+	for (const entry of ["./bin", ""]) {
+		await assert.rejects(
+			exportOfficePdf(input, output, { env: { ...env, PATH: `${entry}${delimiter}${dir}` } }),
+			/GridCraft version probe failed/,
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+	}
+});
+
+test("XLSX LibreOffice rejects oversized PDFs for fallback and explicit export", async (t) => {
+	const { dir, input, output, env } = await setup(t);
+	await writeFile(
+		join(dir, "libreoffice"),
+		`#!${process.execPath}
+const fs = require('node:fs');
+if (process.argv[2] === '--version') console.log('LibreOffice 26.8.3.1');
+else {
+  fs.writeFileSync('source.pdf', '');
+  fs.truncateSync('source.pdf', 128 * 1024 * 1024 + 1);
+}
+`,
+		{ mode: 0o755 },
+	);
+	for (const backend of [undefined, "libreoffice"] as const) {
+		await assert.rejects(
+			exportOfficePdf(input, output, { env, backend }),
+			/LibreOffice PDF exceeds the 128 MiB validation limit/,
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+	}
+});
+
+test("GridCraft staging preserves member bytes and bounds print metadata", async (t) => {
+	const { dir, input } = await setup(t);
+	const staged = join(dir, "stage");
+	await mkdir(staged, { mode: 0o700 });
+	const parts = unzipSync(workbook());
+	// Exercise both stored and deflated inputs, independent of the renderer.
+	for (const level of [0, 6] as const) {
+		await writeFile(input, zipSync(parts, { level }));
+		const output = join(staged, `source-${level}.xlsx`);
+		const stage = level === 0 ? stageXlsxPrint : prepareXlsxPrint;
+		assert.deepEqual(await stage(input, output), [
+			{ name: "First", visible: true },
+			{ name: "Other Sheet", visible: true },
+		]);
+		assert.deepEqual(unzipSync(await readFile(output)), parts);
+		assert.equal((await lstat(output)).mode & 0o777, 0o600);
+	}
+	await assert.rejects(
+		prepareXlsxPrint(input, join(staged, "timed-out.xlsx"), { timeoutMs: 1 }),
+		/timed out/,
+	);
+	const oversized = workbook(" ".repeat(4 * 1024 * 1024));
+	await writeFile(input, oversized);
+	await assert.rejects(prepareXlsxPrint(input, join(staged, "too-large.xlsx")), /Unsupported/);
+});
+
+test("GridCraft refuses corrupt member CRCs and lengths before conversion", async (t) => {
+	const { input, output, cli, env } = await setup(t);
+	await writeFile(cli, stub(), { mode: 0o755 });
+	for (const corruption of ["crc", "short", "long"]) {
+		const bytes = Buffer.from(workbook());
+		// Use a non-metadata member so XML parsing cannot mask an integrity failure.
+		let central = bytes.readUInt32LE(bytes.length - 6);
+		while (
+			bytes.subarray(central + 46, central + 46 + bytes.readUInt16LE(central + 28)).toString() !==
+			"xl/worksheets/s0.xml"
+		) {
+			assert.equal(bytes.readUInt32LE(central), 0x02014b50);
+			central +=
+				46 +
+				bytes.readUInt16LE(central + 28) +
+				bytes.readUInt16LE(central + 30) +
+				bytes.readUInt16LE(central + 32);
+		}
+		const local = bytes.readUInt32LE(central + 42);
+		assert.equal(bytes.readUInt16LE(central + 10), 8);
+		if (corruption === "crc") {
+			const crc = bytes.readUInt32LE(central + 16) ^ 1;
+			bytes.writeUInt32LE(crc >>> 0, central + 16);
+			bytes.writeUInt32LE(crc >>> 0, local + 14);
+		} else {
+			const length = bytes.readUInt32LE(central + 24) + (corruption === "short" ? -1 : 1);
+			bytes.writeUInt32LE(length, central + 24);
+			bytes.writeUInt32LE(length, local + 22);
+		}
+		await writeFile(input, bytes);
+		await assert.rejects(
+			exportOfficePdf(input, output, { env }),
+			/refused unsupported or ambiguous XLSX/,
+			corruption,
+		);
+		assert.equal(await readFile(output, "utf8"), "prior output");
+		await assert.rejects(lstat(env.LOG), /ENOENT/);
+	}
+});
+
 test("GridCraft refuses ambiguous areas and workbook mappings before conversion", async (t) => {
 	const { dir, input, output, cli, env } = await setup(t);
 	await writeFile(cli, stub(), { mode: 0o755 });
@@ -230,7 +335,7 @@ test("GridCraft errors and unverifiable plans do not publish or fall back", asyn
 		await assert.rejects(
 			exportOfficePdf(input, output, {
 				env: { ...env, MODE: mode },
-				...(mode === "timeout" ? { timeoutMs: 600 } : {}),
+				...(mode === "timeout" ? { timeoutMs: 2500 } : {}),
 			}),
 			(err: unknown) => {
 				assert.ok(err instanceof Error);

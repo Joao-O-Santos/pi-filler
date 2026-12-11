@@ -1,8 +1,10 @@
+import { constants } from "node:fs";
 import {
 	copyFile,
 	lstat,
 	mkdir,
 	mkdtemp,
+	open,
 	readFile,
 	realpath,
 	rename,
@@ -24,7 +26,7 @@ interface ExportOptions extends RunCommandOptions {
 	wordcraftReview?: "clean" | "markup";
 }
 
-const CRAFT_MAX_PDF_BYTES = 128 * 1024 * 1024;
+const MAX_VALIDATED_PDF_BYTES = 128 * 1024 * 1024;
 const CLEANUP_WARNING = "Temporary-file cleanup failed; private files may remain.";
 
 // Resolve the existing ancestors without creating output directories on conversion failure.
@@ -47,16 +49,41 @@ async function executableAbsent(
 	// Only use a search we can verify; Windows spawn also searches system locations.
 	if (process.platform === "win32") return false;
 	if (!(await stat(cwd)).isDirectory()) return false;
-	for (const dir of (env.PATH ?? "/usr/bin:/bin").split(delimiter)) {
+	const dirs = (env.PATH ?? "/usr/bin:/bin").split(delimiter);
+	// Relative and empty entries can refer to a different directory before staging.
+	// Do not execute from the original directory or infer absence from the probe cwd.
+	if (dirs.some((dir) => !isAbsolute(dir))) return false;
+	for (const dir of dirs) {
 		try {
 			// Do not normalize '..': PATH can traverse directory symlinks.
-			await lstat(`${isAbsolute(dir) ? dir : `${cwd}/${dir}`}/${executable}`);
+			await lstat(`${dir}/${executable}`);
 			return false;
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
 	}
 	return true;
+}
+
+async function readSizedPdf(path: string, size: number, signal?: AbortSignal): Promise<Buffer> {
+	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+	try {
+		const info = await file.stat();
+		if (!info.isFile() || info.size !== size) throw new Error();
+		// The extra byte detects growth without reading an unbounded file after lstat.
+		const bytes = Buffer.allocUnsafe(size + 1);
+		let length = 0;
+		while (length < bytes.length) {
+			signal?.throwIfAborted();
+			const { bytesRead } = await file.read(bytes, length, bytes.length - length, length);
+			if (!bytesRead) break;
+			length += bytesRead;
+		}
+		if (length !== size) throw new Error();
+		return bytes.subarray(0, size);
+	} finally {
+		await file.close();
+	}
 }
 
 export async function exportOfficePdf(
@@ -188,8 +215,11 @@ export async function exportOfficePdf(
 			failure = "GridCraft input exceeds the 128 MiB validation limit";
 			if (sourceInfo.size > MAX_GRIDCRAFT_XLSX_BYTES) throw new Error();
 			failure =
-				"GridCraft refused unsupported or ambiguous XLSX print layout (requires ordinary worksheets and at most one explicit rectangular print area per sheet within staging limits); no fallback";
-			printSheets = await prepareXlsxPrint(source, staged, options.signal);
+				"GridCraft refused unsupported or ambiguous XLSX print layout, invalid ZIP data, or exceeded staging limits (including timeout); no fallback";
+			printSheets = await prepareXlsxPrint(source, staged, {
+				signal: options.signal,
+				timeoutMs: options.timeoutMs,
+			});
 		} else {
 			await copyFile(source, staged);
 		}
@@ -227,7 +257,8 @@ export async function exportOfficePdf(
 		failure = `${name} did not produce a valid nonempty PDF`;
 		const info = await lstat(product);
 		if (!info.isFile()) throw new Error();
-		if ((wordcraft || gridcraft) && info.size > CRAFT_MAX_PDF_BYTES) {
+		const limitedPdf = wordcraft || extension === ".xlsx";
+		if (limitedPdf && info.size > MAX_VALIDATED_PDF_BYTES) {
 			failure = `${name} PDF exceeds the 128 MiB validation limit`;
 			throw new Error();
 		}
@@ -239,7 +270,9 @@ export async function exportOfficePdf(
 			plannedPages = checkGridCraftPrint(result.stdout.toString("utf8"), printSheets, info.size);
 		}
 		failure = `${name} did not produce a valid nonempty PDF matching the reported page count`;
-		const bytes = await readFile(product);
+		const bytes = limitedPdf
+			? await readSizedPdf(product, info.size, options.signal)
+			: await readFile(product);
 		if (bytes.length !== info.size) throw new Error();
 		if (extension === ".xlsx") {
 			// pdf-lib can log parser diagnostics even with throwOnInvalidObject enabled.
@@ -248,6 +281,7 @@ export async function exportOfficePdf(
 			const checked = await runCommand(
 				process.execPath,
 				[
+					"--max-old-space-size=256",
 					"-e",
 					`
 const { PDFDocument } = require(process.argv[1]);

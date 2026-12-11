@@ -25,17 +25,19 @@ and return structural metadata rather than spreadsheet contents.
 LibreOffice provides Office-to-PDF rendering for image reads and final
 PPTX PDF export. Final XLSX PDF export prefers GridCraft, guarded
 against unsupported print areas and incomplete visible-sheet plans. It
-falls back to LibreOffice only for confirmed absence with no explicit
-backend. Final DOCX PDF export prefers strict WordCraft with an explicit
-review-visibility choice; missing-binary fallback to LibreOffice is
-allowed only with neither backend nor review specified. No renderer
-establishes Microsoft Office fidelity. Docxquisite remains a narrow
-tracked-edit tool, not a conversion backend. Template-oriented DOCX
-operations include restricted cover/body composition, indexed explicit
-story formatting, row cloning, and image bounding. PDF comments add
-highlight annotations to existing text, and can list and edit text on
-supported existing annotations. General PDF writing, deleting comments,
-forms, and other PDF patching are outside the current scope.
+stages in a bounded child that verifies ZIP lengths and CRCs. It falls
+back to LibreOffice only for confirmed absence with no explicit backend;
+both XLSX backends cap PDF validation at 128 MiB. Final DOCX PDF export
+prefers strict WordCraft with an explicit review-visibility choice;
+missing-binary fallback to LibreOffice is allowed only with neither
+backend nor review specified. No renderer establishes Microsoft Office
+fidelity. Docxquisite remains a narrow tracked-edit tool, not a
+conversion backend. Template-oriented DOCX operations include restricted
+cover/body composition, indexed explicit story formatting, row cloning,
+and image bounding. PDF comments add highlight annotations to existing
+text, and can list and edit text on supported existing annotations.
+General PDF writing, deleting comments, forms, and other PDF patching
+are outside the current scope.
 
 ## Constraints
 
@@ -328,6 +330,17 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+GridCraft staging hardening passed `make verify` (266 passed, none
+skipped, in each test run; 97.65% lines and 97.48% functions covered)
+and `make site`. Local integrations used WordCraft 0.21.0, GridCraft
+0.20.0, LibreOffice 26.8.3.1, and a temporary launcher for the local
+docxquisite checkout. Synthetic regressions cover stored and deflated
+member preservation, invalid ZIP CRCs and lengths, staging timeout and
+metadata limits, relative/empty `PATH` entries, and oversized PDFs on
+both LibreOffice XLSX export routes. The npm dry run included the
+staging child. These are local checks, not renderer fidelity or sandbox
+certification.
 
 Guarded XLSX PDF export passed `make verify` (261 passed, one skipped:
 `docxquisite` unavailable; 97.97% line and 98.10% function coverage) and

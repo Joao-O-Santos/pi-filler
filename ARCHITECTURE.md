@@ -397,8 +397,10 @@ selected. Clean is not sanitization; inspect before sharing. Explicit
 Only automatic DOCX export with no requested review mode can switch to
 LibreOffice, and only if spawning the initial WordCraft version probe
 reports a missing executable and the POSIX `PATH` search confirms no
-candidate. This avoids treating a present script with a missing
-interpreter as absent; on Windows, where spawn has other search
+candidate. For both preferred renderers, relative or empty `PATH`
+entries prevent confirmation because the probe runs in a private working
+directory. This check also avoids treating a present script with a
+missing interpreter as absent. On Windows, where spawn has other search
 locations, missing-binary detection fails closed. A requested review
 mode fails without conversion when WordCraft is absent: LibreOffice
 cannot guarantee the same omission or inclusion of markup. No explicit
@@ -414,17 +416,21 @@ Selecting `libreoffice` explicitly bypasses the GridCraft guard. Probe,
 guard, import, and conversion failures never cause a switch. PPTX PDF
 export, Office image reads and XLSX recalculation still use LibreOffice.
 
-`xlsx-print.ts` inspects the staged workbook's content type,
-relationship mapping, sheet visibility, and defined names. It refuses
-alternate or ambiguous workbook structures and requires absent print
-areas or one same-sheet absolute A1 cell/rectangle per local sheet
-index. This includes hidden sheets: an unsupported area is a refusal,
-not an excuse to skip validation. A private ZIP is serialized with the
-same part bytes and checked member names, excluding original ZIP
-metadata that could give another reader a different workbook view.
-GridCraft 0.20.0 silently keeps only the first component of a disjoint
-area. This guard does not validate all print settings or implement an
-OOXML rendering engine.
+The cancellable `xlsx-print-stage.ts` child has a 30-second timeout, a
+256 MiB V8 old-space limit, and 8 MiB per captured output stream. It
+streams checked ZIP members to a private stored ZIP, preserving part
+bytes but not the original ZIP headers. It checks local headers against
+the directory and verifies each member's CRC and exact expanded length.
+The source ZIP and aggregate compressed and expanded member bytes are
+each limited to 128 MiB, with up to 16,384 members. Only the four print
+metadata parts are retained for XML parsing (4 MiB each).
+`xlsx-print.ts` checks content type, relationship mapping, sheet
+visibility, and defined names. It refuses alternate or ambiguous
+workbook structures and requires absent print areas or one same-sheet
+absolute A1 cell/rectangle per local sheet index, even for hidden
+sheets. GridCraft 0.20.0 silently keeps only the first component of a
+disjoint area. This guard does not validate all print settings or
+implement an OOXML rendering engine.
 
 GridCraft opens the staged copy and runs `file.printPreview` and
 `file.exportPdf` with `sheets: "all"` in one CLI session. Commands are
@@ -434,8 +440,11 @@ every visible sheet in workbook order, no hidden-sheet pages, and exact
 preview coverage of each declared rectangle. It refuses the 2,000-page
 cap at which 0.20.0 silently truncates. The report's bytes and page
 count must agree with the file and independently loaded PDF. Only counts
-and version/selection metadata reach the model; XLSX PDF parser
-diagnostics are also captured in a child process. These checks do not
+and version/selection metadata reach the model. For both XLSX export
+backends, the wrapper reads at most 128 MiB plus one byte (to detect
+growth), and validates PDFs no larger than 128 MiB in a separate
+finite-time child, with parser diagnostics captured, not returned. This
+bounds validation input, not renderer disk use. These checks do not
 prove what was drawn on a page. Either renderer can recalculate
 formulas, and LibreOffice can print hidden sheets. Neither is a
 confidentiality sanitizer.

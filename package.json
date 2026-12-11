@@ -66,6 +66,7 @@
 		"@earendil-works/pi-coding-agent": "latest",
 		"@earendil-works/pi-tui": "latest",
 		"@types/node": "latest",
+		"@types/yauzl": "latest",
 		"tsx": "latest",
 		"typebox": "latest",
 		"typescript": "latest"
@@ -74,6 +75,8 @@
 		"@cantoo/pdf-lib": "latest",
 		"csv-parse": "latest",
 		"fast-xml-parser": "latest",
-		"fflate": "latest"
+		"fflate": "latest",
+		"jiti": "latest",
+		"yauzl": "latest"
 	}
 }

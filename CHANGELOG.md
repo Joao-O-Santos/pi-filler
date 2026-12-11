@@ -19,6 +19,9 @@
 
 - Recheck PDF export destination paths before publication, and report
   temporary-file cleanup failures even when export fails.
+- Stage GridCraft XLSX input in a bounded child with ZIP length and CRC
+  verification, cap PDF validation for both XLSX backends, and block
+  automatic LibreOffice fallback when `PATH` is ambiguous.
 
 ## 0.7.0 --- 2026-12-10
 

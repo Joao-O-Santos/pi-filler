@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T19:21:52Z",
+  "confirmedAt": "2026-12-11T19:39:19Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:328782dc74deeee1dcb310b48dfdd1b1c152e3009fa1855f64a6f03a3d9ccc80",
+      "fingerprint": "sha256:19436ce1fc4154ef62c011658601b19a74d00c36698a03028cb1317c657804a2",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T19:21:52Z",
-        "reason": "Recorded guarded default GridCraft export and synthetic CLI evidence. make verify: 261 passed, one skipped (docxquisite unavailable); make site passed."
+        "at": "2026-12-11T19:39:19Z",
+        "reason": "Recorded staging hardening and local integration evidence. make verify: 266 passed, none skipped; make site passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:a1d642df64fc09ea762081c881dbc2a201e35cde3f86e4654b63cfd10a92b15c",
+      "fingerprint": "sha256:6d013f465df4188bed08c5cde06f285a72fdf317d71bb42f3546ad1c12536ba8",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:21:52Z",
-        "reason": "Documented GridCraft selection, private staging, print-plan refusal and validation limits."
+        "at": "2026-12-11T19:39:19Z",
+        "reason": "Documented isolated ZIP integrity checks, subprocess limits, fail-closed PATH checks and the XLSX PDF size bound."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:1935018fea6c336365ea2eb161b16ef78fd320fb788409a0db3616c725116dc7",
+      "fingerprint": "sha256:523c1f39f1a6238025eca19d2ec6fe625638d35e9ccb0f44fccff7ca73cb520e",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:21:52Z",
-        "reason": "Aligned the operation matrix, backend selection, compatibility limits and local review guidance."
+        "at": "2026-12-11T19:39:19Z",
+        "reason": "Aligned backend selection and XLSX validation limits with the model-facing contract."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:21:52Z",
-        "reason": "Reviewed existing agent guidance against the updated XLSX export routing and privacy boundaries."
+        "at": "2026-12-11T19:39:19Z",
+        "reason": "Reviewed existing agent guidance against the tightened XLSX export privacy and validation boundaries."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:dff09339433d31741c2d2bb487b89c5db1a73b2dc3af89d818adb70f906774b0",
+      "fingerprint": "sha256:ebb700d38f801dcefa25ea22588f0852779ac9a4bc886ac4f94b7b7a2a0661ce",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:21:52Z",
-        "reason": "Recorded the new XLSX default and unchanged PPTX, Office image read and recalculation routes."
+        "at": "2026-12-11T19:39:19Z",
+        "reason": "Recorded staging integrity and limits, the XLSX PDF validation bound and fail-closed fallback."
       }
     }
   ]

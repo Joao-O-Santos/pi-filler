@@ -418,10 +418,11 @@ not slide rendering.
 XLSX defaults to `gridcraft-cli`. Use `export_backend: "gridcraft"` to
 require it or `"libreoffice"` to deliberately select LibreOffice. With
 no explicit choice, LibreOffice is used only if `gridcraft-cli` is
-confirmed missing on POSIX. XLSX results distinguish
-`backendSelection: "default"`, `"explicit"`, or `"missing-gridcraft"`. A
-broken executable, guard refusal, import warning, or failed conversion
-does not fall back.
+confirmed missing on POSIX. For both DOCX and XLSX, relative or empty
+`PATH` entries prevent confirmation and block automatic fallback. XLSX
+results distinguish `backendSelection: "default"`, `"explicit"`, or
+`"missing-gridcraft"`. A broken executable, guard refusal, import
+warning, or failed conversion does not fall back.
 
 GridCraft targets visible worksheets in workbook order. Its guard
 requires ordinary OOXML worksheets with zero or one explicitly scoped,
@@ -447,15 +448,17 @@ LibreOffice also uses an isolated profile. Export errors omit backend
 diagnostics and document contents. WordCraft's subprocess calls each
 have a 30-second timeout and a 64 KiB output buffer per stream, and its
 PDF is limited to 128 MiB for validation. GridCraft subprocesses each
-have a 30-second timeout and a 1 MiB output buffer per stream. Its
-input, total expanded ZIP contents, and PDF are each limited to 128 MiB.
-The GridCraft guard also limits ZIP members to 16,384 and each inspected
-XML metadata part to 4 MiB. The PDF must load and contain at least one
-page before atomic replacement. Backend failure or cancellation before
-publication leaves an existing output intact. Export rechecks the
-destination directory and source/output separation before publishing.
-These checks are not a lock: use trusted directories and avoid
-concurrent moves or symlink changes.
+have a 30-second timeout and a 1 MiB output buffer per stream. The
+separate GridCraft staging child also has a 30-second timeout. It
+streams ZIP members into a private copy, verifying their CRCs and
+lengths. It limits the input and total expanded contents to 128 MiB
+each, the member count to 16,384, and each inspected XML metadata part
+to 4 MiB. XLSX PDF validation is limited to 128 MiB for either backend.
+The PDF must load and contain at least one page before atomic
+replacement. Backend failure or cancellation before publication leaves
+an existing output intact. Export rechecks the destination directory and
+source/output separation before publishing. These checks are not a lock:
+use trusted directories and avoid concurrent moves or symlink changes.
 
 Results return `output`, `pageCount`, backend name/version, warnings,
 and `wordcraftReview` for a WordCraft export. If temporary-file cleanup
