@@ -174,8 +174,10 @@ uses Excel character-width units; row height uses points. Both apply to
 the addressed range's columns and rows. Existing cell values and
 formulas remain unchanged during formatting.
 
-A formula patch requires `path`, `sheet`, a distinct `output`, and
-exactly one of `xlsx_formula: { cell, formula }` and
+Every formula patch requires `path` and `output`. The output must be
+separate unless `overwrite_original: true` permits replacing the source.
+A single-worksheet patch requires `sheet` and exactly one of
+`xlsx_formula: { cell, formula }` and
 `xlsx_formulas: [{ cell, formula }, ...]`, instead of `range` and
 `xlsx_patches`. Both use the same mutation path, not sequential file
 writes. Batches accept 1--1,000 explicit targets on one sheet; duplicate
@@ -235,7 +237,8 @@ chain removal does not perform calculation.
 Formula editing rejects signed packages, shared, array, and data-table
 formulas, unsupported extension or formula metadata, ambiguous sheet,
 row, cell or relationship structures, and other unsupported structures.
-Its checks apply across the workbook, not just the target cell.
+Its checks apply across the workbook, including all worksheets resolved
+through workbook relationships regardless of filename suffix.
 
 XLSX image reads convert workbook print pages to a temporary PDF through
 LibreOffice, then use the common PDF renderer to create numbered PNG
@@ -255,8 +258,9 @@ edits.
 
 XLSX writes and patches run through the file mutation queue, validate a
 package staged in a private sibling directory, and rename it only after
-successful validation. Dry runs parse all local inputs but return only
-structural operation metadata.
+successful validation. Queue setup failures report a path-free error.
+Dry runs parse all local inputs but return only structural operation
+metadata.
 
 ## PPTX conversion and rendering
 

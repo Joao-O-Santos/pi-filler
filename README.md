@@ -80,7 +80,7 @@ combination and supply only its relevant fields:
 | XLSX | `read` | `structure` | none |
 | XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
 | XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
-| XLSX | `patch` | omitted | `output` and either `sheet` with A1 `range`/`xlsx_patches`, `sheet` with `xlsx_formula` / `xlsx_formulas`, `xlsx_formula_sheets` without `sheet`, or `xlsx_recalculate: true` alone; optional `dry_run` |
+| XLSX | `patch` | omitted | `output` and either `sheet` with A1 `range`/`xlsx_patches`, `sheet` with `xlsx_formula` / `xlsx_formulas`, `xlsx_formula_sheets` without `sheet`, or `xlsx_recalculate: true` alone; optional `dry_run`, `overwrite_original` |
 
 PDF `write` and XLSX search are unsupported; Office-to-PDF conversion
 uses `export`, not `write`. Compose/export never accept
@@ -493,10 +493,11 @@ atomically replaced only after successful processing.
 
 ### Adding or editing formulas
 
-Use `path` for the input workbook, `sheet` for its worksheet name,
-`output` for a distinct output path, and exactly one of `xlsx_formula`
-(single cell) or `xlsx_formulas` (atomic batch), instead of `range` and
-`xlsx_patches`:
+All formula patches require `output`, distinct from `path` unless
+`overwrite_original: true` explicitly permits replacing the source. For
+one worksheet, pass its name as `sheet` and exactly one of
+`xlsx_formula` (single cell) or `xlsx_formulas` (atomic batch), instead
+of `range` and `xlsx_patches`:
 
 ``` ts
 filler({

@@ -380,6 +380,9 @@ test("model-facing schema and prompt describe formula patch and limitations", ()
 	assert.equal(props.xlsx_formulas.maxItems, 1000);
 	assert.match(JSON.stringify(props.xlsx_formulas), /mutually exclusive/i);
 	assert.match(JSON.stringify(props.xlsx_formulas), /never formulas or values/i);
+	for (const field of ["xlsx_formula", "xlsx_formulas", "xlsx_formula_sheets"]) {
+		assert.match(String(props[field].description), /output \(distinct unless overwrite_original is true\)/);
+	}
 	const description = JSON.stringify(props.xlsx_formula);
 	assert.match(description, /cell/i);
 	assert.match(description, /formula/i);
@@ -391,6 +394,8 @@ test("model-facing schema and prompt describe formula patch and limitations", ()
 	assert.match(prompt, /does not calculate dependent caches/);
 	assert.match(prompt, /multi-worksheet/);
 	assert.match(prompt, /duplicate case-normalized/);
+	const formulaGuidance = tool?.promptGuidelines?.find((line) => line.includes("xlsx_formula_sheets"));
+	assert.match(formulaGuidance ?? "", /output \(distinct unless overwrite_original is true\)/);
 	assert.match(prompt, /every target.*atomic/);
 	assert.match(prompt, /recalculat/i);
 	assert.match(prompt, /(?:not|no|without).*evaluat|(?:not|no|without).*calculat/i);

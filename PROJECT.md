@@ -152,14 +152,15 @@ information, but not cell values or CSV contents. A formula patch uses
 `sheet` and exactly one of `xlsx_formula: { cell, formula }` (single
 cell) or `xlsx_formulas: [{ cell, formula }, ...]` (1--1,000 explicit
 targets on one sheet), instead of `range` and `xlsx_patches`, with an
-input `path` and distinct `output`. Duplicate case-normalized cells,
-empty or oversized batches, extra object keys, and conflicting patch
-fields are rejected. All targets are validated before publishing one
-output through the shared formula-edit path. Absent cells are created
-and existing values/formulas are replaced with styles preserved; there
-is no fill-down or reference translation. Batch results report
-normalized `cells` and `formulaCount`; single-cell results retain
-`cell`, never contents. Multi-worksheet requests instead use
+input `path` and `output`, distinct unless `overwrite_original: true`
+permits replacing the source. Duplicate case-normalized cells, empty or
+oversized batches, extra object keys, and conflicting patch fields are
+rejected. All targets are validated before publishing one output through
+the shared formula-edit path. Absent cells are created and existing
+values/formulas are replaced with styles preserved; there is no
+fill-down or reference translation. Batch results report normalized
+`cells` and `formulaCount`; single-cell results retain `cell`, never
+contents. Multi-worksheet requests instead use
 `xlsx_formula_sheets: [{sheet, formulas: [{cell, formula}, ...]}, ...]`,
 mutually exclusive with `sheet`, `xlsx_formula`, `xlsx_formulas`,
 `range`, and `xlsx_patches`. Nonempty groups accept at most 1,000
@@ -182,14 +183,14 @@ are discarded with their unique workbook relationship and content-type
 override; nonstandard or ambiguous chains are rejected. `changedParts`
 includes the removed chain and edited metadata. This does not calculate
 formulas or clear dependent caches. Output is validated and atomically
-replaced; input is not intentionally modified. Formula text is not
-semantically validated and may trigger unsafe behavior on later opening,
-so review untrusted input and output. XLSX support does not calculate
-formulas or provide arbitrary content extraction or spreadsheet
-programming. PPTX support does not promise arbitrary XML editing or
-automatic layout repair; it preserves unsupported presentation parts but
-does not manipulate charts, SmartArt, animations, transitions, notes,
-masters, themes, or embedded objects.
+replaced; the source is modified only on explicit overwrite. Formula
+text is not semantically validated and may trigger unsafe behavior on
+later opening, so review untrusted input and output. XLSX support does
+not calculate formulas or provide arbitrary content extraction or
+spreadsheet programming. PPTX support does not promise arbitrary XML
+editing or automatic layout repair; it preserves unsupported
+presentation parts but does not manipulate charts, SmartArt, animations,
+transitions, notes, masters, themes, or embedded objects.
 
 Model-facing schema descriptions and prompt guidance should make a valid
 format/action/view combination possible in one call, distinguish source
