@@ -8,7 +8,6 @@ import fs, {
 	readFile,
 	rm,
 	stat,
-	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -54,21 +53,11 @@ if (args[0] === '--version') {
   if (mode === 'disappears') fs.unlinkSync(process.argv[1]);
   process.exit(0);
 }
-if (args[1] === '--help') {
-  console.log(mode === 'noStrict' ? 'wordcraft-cli convert <in> <out> [--markup]' : 'wordcraft-cli convert <in> <out> [--markup] [--strict]');
-  process.exit(0);
-}
 if (fs.readFileSync(args[1], 'utf8') !== 'synthetic private content') process.exit(1);
 if (mode === 'timeout') setInterval(() => {}, 1000);
 else if (mode === 'buffer') process.stderr.write('synthetic private diagnostics'.repeat(5000));
-else if (mode === 'symlink') fs.symlinkSync(${JSON.stringify(pdfPath)}, args[2]);
-else if (mode === 'oversized') fs.closeSync(fs.openSync(args[2], 'w')), fs.truncateSync(args[2], 129 * 1024 * 1024);
 else if (mode === 'badPdf') fs.writeFileSync(args[2], 'synthetic private diagnostics');
 else if (mode !== 'missingPdf') fs.copyFileSync(${JSON.stringify(pdfPath)}, args[2]);
-if (mode === 'retarget') {
-  fs.symlinkSync(process.env.TEST_NEW_TARGET, process.env.TEST_LINK + '.next', 'dir');
-  fs.renameSync(process.env.TEST_LINK + '.next', process.env.TEST_LINK);
-}
 if (mode === 'strict') {
   console.error('synthetic private diagnostics');
   process.exit(3);
@@ -136,16 +125,14 @@ test("explicit WordCraft routes both review modes, probes before staging and ret
 		assert.doesNotMatch(result.text, /synthetic private|source\.docx/);
 	}
 	const entries = await logged(calls);
-	assert.equal(entries.length, 6);
+	assert.equal(entries.length, 4);
 	for (const [offset, markup] of [
 		[0, false],
-		[3, true],
+		[2, true],
 	] as const) {
-		const [version, help, conversion] = entries.slice(offset, offset + 3);
+		const [version, conversion] = entries.slice(offset, offset + 2);
 		assert.deepEqual(version.args, ["--version"]);
-		assert.deepEqual(help.args, ["convert", "--help"]);
 		assert.deepEqual(version.files, []);
-		assert.deepEqual(help.files, []);
 		assert.deepEqual(conversion.files, ["source.docx"]);
 		assert.deepEqual(conversion.args, [
 			"convert",
@@ -157,7 +144,7 @@ test("explicit WordCraft routes both review modes, probes before staging and ret
 		assert.notEqual(conversion.cwd, dirname(input));
 		await assert.rejects(stat(conversion.cwd), /ENOENT/);
 	}
-	assert.notEqual(entries[2].cwd, entries[5].cwd);
+	assert.notEqual(entries[1].cwd, entries[3].cwd);
 	assert.equal(await readFile(input, "utf8"), "synthetic private content");
 	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 1);
 	assert.equal((await stat(output)).mode & 0o077, 0);
@@ -193,12 +180,12 @@ test("default DOCX export only falls back if WordCraft is absent and review is u
 		join(dir, "libreoffice"),
 		`#!${process.execPath}
 const fs = require('node:fs');
-if (process.argv[2] === '--version') console.log('LibreOffice test-backend');
+if (process.argv[2] === '--version') console.log('LibreOffice 26.8.3.1');
 else fs.copyFileSync(${JSON.stringify(join(dir, "fixture.pdf"))}, 'source.pdf');
 `,
 	);
 	const result = await exportOfficePdf(input, output, { env });
-	assert.deepEqual(result.backend, { name: "LibreOffice", version: "LibreOffice test-backend" });
+	assert.deepEqual(result.backend, { name: "LibreOffice", version: "LibreOffice 26.8.3.1" });
 	assert.ok(!("wordcraftReview" in result));
 	assert.doesNotMatch(result.warnings.join("\n"), /fallback|WordCraft/i);
 	assert.equal(result.pageCount, 1);
@@ -214,13 +201,10 @@ test("WordCraft failures are private, never fall back, and preserve the source a
 	const options = { wordcraftReview: "clean" } as const;
 	for (const [mode, reason] of [
 		["badVersion", /version probe/],
-		["noStrict", /capability probe/],
 		["strict", /strict PDF export refused/],
 		["failure", /failed \(exit 1\)/],
 		["missingPdf", /valid nonempty PDF/],
 		["badPdf", /valid nonempty PDF/],
-		["symlink", /valid nonempty PDF/],
-		["oversized", /128 MiB/],
 		["buffer", /diagnostic limit/],
 		["timeout", /timed out/],
 	] as const) {
@@ -228,7 +212,8 @@ test("WordCraft failures are private, never fall back, and preserve the source a
 			exportOfficePdf(input, output, {
 				...options,
 				env: { PATH: dir, TEST_MODE: mode },
-				timeoutMs: mode === "timeout" ? 2000 : 5000,
+				maxBufferBytes: 64 * 1024,
+				timeoutMs: mode === "timeout" ? 1000 : 5000,
 			}),
 			(error: Error) => {
 				assert.match(error.message, reason);
@@ -247,10 +232,6 @@ test("WordCraft failures are private, never fall back, and preserve the source a
 		/wordcraft-cli.*not found/,
 	);
 	const entries = await logged(calls);
-	assert.equal(
-		entries.filter((entry) => entry.args[0] === "convert" && entry.args[1] !== "--help").length,
-		8,
-	);
 	for (const cwd of new Set(entries.map((entry) => entry.cwd)))
 		await assert.rejects(stat(cwd), /ENOENT/);
 	assert.equal(await readFile(input, "utf8"), "synthetic private content");
@@ -307,32 +288,6 @@ test("PDF export reports cleanup failure without hiding the outcome or leaking d
 	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 1);
 });
 
-test("PDF export refuses a destination symlink retargeted while the renderer runs", async (t) => {
-	const { dir, input } = await fake(t);
-	const original = join(dir, "original");
-	const alternate = join(dir, "alternate");
-	const link = join(dir, "destination");
-	await mkdir(original);
-	await mkdir(alternate);
-	await symlink(original, link, "dir");
-	const output = join(link, "nested", "export.pdf");
-	const options = { backend: "wordcraft", wordcraftReview: "clean" } as const;
-	await assert.rejects(
-		exportOfficePdf(input, output, {
-			...options,
-			env: { PATH: dir, TEST_MODE: "retarget", TEST_LINK: link, TEST_NEW_TARGET: alternate },
-		}),
-		/output directory changed/i,
-	);
-	assert.deepEqual(await readdir(alternate), []);
-	assert.deepEqual(await readdir(original), []);
-	assert.equal(await readFile(input, "utf8"), "synthetic private content");
-
-	const result = await exportOfficePdf(input, output, { ...options, env: { PATH: dir } });
-	assert.equal(result.output, output);
-	assert.equal((await PDFDocument.load(await readFile(output))).getPageCount(), 1);
-});
-
 test("real WordCraft strict DOCX export honors review visibility on synthetic markup", async (t) => {
 	for (const executable of ["wordcraft-cli", "pandoc", "pdftotext"]) {
 		const probe = spawnSync(executable, [executable === "pdftotext" ? "-v" : "--version"], {
@@ -370,6 +325,7 @@ test("real WordCraft strict DOCX export honors review visibility on synthetic ma
 		);
 		assert.equal(result.details.pageCount, 1);
 		assert.equal(result.details.wordcraftReview, review);
+		assert.match(result.text, /wordcraft-cli \d+\.\d+\.\d+/);
 		const { text } = await readPdfText(output);
 		assert.match(text, /Sample paragraph/);
 		assert.match(text, /Inserted/);
@@ -379,4 +335,18 @@ test("real WordCraft strict DOCX export honors review visibility on synthetic ma
 		} else assert.doesNotMatch(text, /Deleted|Review note/);
 	}
 	assert.deepEqual(await readFile(path), before);
+
+	const output = join(dir, "clean.pdf");
+	const prior = await readFile(output);
+	const broken = join(dir, "broken.docx");
+	await writeFile(broken, "synthetic private document text");
+	await assert.rejects(
+		exportOfficePdf(broken, output, { wordcraftReview: "clean" }),
+		(error: Error) => {
+			assert.match(error.message, /WordCraft PDF conversion failed/);
+			assert.doesNotMatch(error.message, /synthetic private|source\.docx/);
+			return true;
+		},
+	);
+	assert.deepEqual(await readFile(output), prior);
 });

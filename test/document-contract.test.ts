@@ -47,15 +47,15 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	const props = fillerSchema.properties as unknown as Record<string, Record<string, unknown>>;
 	assert.match(
 		String(props.export_backend.description),
-		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*only absolute PATH entries.*128 MiB for either backend/,
+		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*disjoint.*PPTX uses libreoffice.*Explicit choices never fall back/,
 	);
 	assert.match(String(props.wordcraft_review.description), /Ask if unclear/);
 	for (const requirement of [
-		/action export.*ask the user.*wordcraft_review.*clean.*markup.*only with no explicit backend or review request.*errors never fall back/,
-		/PPTX uses LibreOffice.*XLSX defaults to GridCraft.*disjoint print areas.*confirmed missing/,
-		/Relative or empty PATH entries block automatic fallback.*XLSX PDF validation is limited to 128 MiB for either backend/,
-		/missing-gridcraft backendSelection.*may print hidden content.*recalculate formulas.*Do not read private workbook/,
-		/action export.*trusted, stable destination directory.*Cleanup failure.*private temporary files may remain/,
+		/action export.*ask the user.*wordcraft_review.*clean.*markup/,
+		/XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice/,
+		/fallback is only for a missing CLI.*no explicit backend or review request.*Do not silently retry/,
+		/actual backend\/version.*not document contents or XLSX diagnostics.*does not guarantee content coverage/,
+		/may print hidden content.*recalculate formulas.*Do not read private workbook.*Review the PDF locally/,
 		/docx_compose/,
 		/docx_layout/,
 		/240ths/,

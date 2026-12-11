@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T19:39:19Z",
+  "confirmedAt": "2026-12-11T19:50:03Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:19436ce1fc4154ef62c011658601b19a74d00c36698a03028cb1317c657804a2",
+      "fingerprint": "sha256:7cdca53f6098ce79c1d31eca7d8d601dcc68748c76e998fe813bbdbf110e0a9b",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T19:39:19Z",
-        "reason": "Recorded staging hardening and local integration evidence. make verify: 266 passed, none skipped; make site passed."
+        "at": "2026-12-11T19:50:03Z",
+        "reason": "Recorded the thin PDF export integration and synthetic CLI evidence. make verify: 258 passed, none skipped; make site passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:6d013f465df4188bed08c5cde06f285a72fdf317d71bb42f3546ad1c12536ba8",
+      "fingerprint": "sha256:d0a551e314a37c11018c2fe64063e8f9d4f9071c20bf1f800390b3ec05a49d81",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:39:19Z",
-        "reason": "Documented isolated ZIP integrity checks, subprocess limits, fail-closed PATH checks and the XLSX PDF size bound."
+        "at": "2026-12-11T19:50:03Z",
+        "reason": "Documented ordinary staging, targeted print-area refusal, backend selection, and basic PDF validation without coverage verification."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:523c1f39f1a6238025eca19d2ec6fe625638d35e9ccb0f44fccff7ca73cb520e",
+      "fingerprint": "sha256:103e0435cb95d24619212a0356e2e3832ed317df291f446d4c4a762deabd810f",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:39:19Z",
-        "reason": "Aligned backend selection and XLSX validation limits with the model-facing contract."
+        "at": "2026-12-11T19:50:03Z",
+        "reason": "Aligned backend selection, review visibility, diagnostics privacy, and renderer limits with the tool contract."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:39:19Z",
-        "reason": "Reviewed existing agent guidance against the tightened XLSX export privacy and validation boundaries."
+        "at": "2026-12-11T19:50:03Z",
+        "reason": "Reviewed the simplified export contract and synthetic fixtures against existing agent guidance."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:ebb700d38f801dcefa25ea22588f0852779ac9a4bc886ac4f94b7b7a2a0661ce",
+      "fingerprint": "sha256:c2dd1641d2433baec55af39a73e7a779df91a92fb9f107d12378a0b49f227eb1",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:39:19Z",
-        "reason": "Recorded staging integrity and limits, the XLSX PDF validation bound and fail-closed fallback."
+        "at": "2026-12-11T19:50:03Z",
+        "reason": "Recorded the final DOCX/XLSX routing, disjoint-area refusal, and simpler publication flow."
       }
     }
   ]

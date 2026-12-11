@@ -9,19 +9,19 @@
   LibreOffice is silent only if the CLI is confirmed missing and no
   review mode is requested. Explicit backend choices and probe or
   conversion failures never switch renderers.
-- Guarded GridCraft XLSX-to-PDF export by default, with explicit backend
-  selection and LibreOffice fallback only for confirmed absence.
-  Disjoint or ambiguous print areas and incomplete visible-sheet plans
-  are refused before publication. PPTX PDF export, Office image reads,
-  and XLSX recalculation remain on LibreOffice.
+- GridCraft XLSX-to-PDF export by default, with explicit backend
+  selection and LibreOffice fallback only for a missing CLI on POSIX.
+  Reject disjoint print areas, which GridCraft can silently truncate.
+  Export validates the PDF, not the print coverage, and reports the
+  actual renderer without workbook contents or diagnostics. PPTX PDF
+  export, Office image reads, and XLSX recalculation remain on
+  LibreOffice.
 
-### Fixed
+### Changed
 
-- Recheck PDF export destination paths before publication, and report
-  temporary-file cleanup failures even when export fails.
-- Stage GridCraft XLSX input in a bounded child with ZIP length and CRC
-  verification, cap PDF validation for both XLSX backends, and block
-  automatic LibreOffice fallback when `PATH` is ambiguous.
+- Use ordinary temporary copies for Office PDF export and a targeted
+  XLSX print-area check instead of ZIP repacking and print-plan
+  validation. Preserve atomic publication and report cleanup failures.
 
 ## 0.7.0 --- 2026-12-10
 

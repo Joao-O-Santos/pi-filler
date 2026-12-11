@@ -23,8 +23,8 @@ image reads; text search; GFM-to-PPTX writes; and narrow OOXML patches.
 PDF supports text and image reads, text search, and highlight comments
 on existing text, their edits, and listing. PDF export takes a
 DOCX/PPTX/XLSX source. DOCX prefers WordCraft with an explicit review
-mode; XLSX prefers guarded GridCraft, and PPTX uses LibreOffice. XLSX
-supports content-free structure and image reads, CSV-to-template writes,
+mode; XLSX prefers GridCraft, and PPTX uses LibreOffice. XLSX supports
+content-free structure and image reads, CSV-to-template writes,
 formatting/layout patches, and restricted explicit formula patches.
 
 Schema construction and static input inference both use TypeBox. Enums
@@ -394,89 +394,47 @@ tracked changes. An unspecified review choice fails if WordCraft is
 selected. Clean is not sanitization; inspect before sharing. Explicit
 `libreoffice` does not accept `wordcraft_review`.
 
-Only automatic DOCX export with no requested review mode can switch to
-LibreOffice, and only if spawning the initial WordCraft version probe
-reports a missing executable and the POSIX `PATH` search confirms no
-candidate. For both preferred renderers, relative or empty `PATH`
-entries prevent confirmation because the probe runs in a private working
-directory. This check also avoids treating a present script with a
-missing interpreter as absent. On Windows, where spawn has other search
-locations, missing-binary detection fails closed. A requested review
-mode fails without conversion when WordCraft is absent: LibreOffice
-cannot guarantee the same omission or inclusion of markup. No explicit
-backend choice, failed probe after launch, or conversion error triggers
-fallback. Results identify the actual backend without a separate
-missing-binary fallback notice.
+XLSX defaults to `gridcraft-cli`; explicit `libreoffice` bypasses
+GridCraft. PPTX PDF export, Office image reads and XLSX recalculation
+use LibreOffice. `office-export.ts` calls `--version` before staging to
+identify the actual renderer. Only a missing executable on POSIX can
+trigger fallback, and only without an explicit renderer or DOCX review
+request. A `PATH` lookup in the same working directory distinguishes a
+missing CLI from a present script with a missing interpreter. Failed
+probes after launch and conversion failures do not switch renderers.
+XLSX results report `backendSelection`: `default`, `explicit`, or
+`missing-gridcraft`. DOCX has no separate fallback marker.
 
-XLSX export defaults to `gridcraft-cli`; selecting `gridcraft`
-explicitly requires it. Only a POSIX `PATH` check confirming the CLI is
-absent allows automatic LibreOffice fallback. XLSX results distinguish
-`backendSelection`: `default`, `explicit`, or `missing-gridcraft`.
-Selecting `libreoffice` explicitly bypasses the GridCraft guard. Probe,
-guard, import, and conversion failures never cause a switch. PPTX PDF
-export, Office image reads and XLSX recalculation still use LibreOffice.
+All backends copy the source to a private staging directory under a
+neutral name. LibreOffice uses an isolated profile. WordCraft receives
+`--strict` without a password or a field-update flag. Strict mode
+refuses reported missing glyphs or missing/undecodable pictures; it
+cannot establish fidelity.
 
-The cancellable `xlsx-print-stage.ts` child has a 30-second timeout, a
-256 MiB V8 old-space limit, and 8 MiB per captured output stream. It
-streams checked ZIP members to a private stored ZIP, preserving part
-bytes but not the original ZIP headers. It checks local headers against
-the directory and verifies each member's CRC and exact expanded length.
-The source ZIP and aggregate compressed and expanded member bytes are
-each limited to 128 MiB, with up to 16,384 members. Only the four print
-metadata parts are retained for XML parsing (4 MiB each).
-`xlsx-print.ts` checks content type, relationship mapping, sheet
-visibility, and defined names. It refuses alternate or ambiguous
-workbook structures and requires absent print areas or one same-sheet
-absolute A1 cell/rectangle per local sheet index, even for hidden
-sheets. GridCraft 0.20.0 silently keeps only the first component of a
-disjoint area. This guard does not validate all print settings or
-implement an OOXML rendering engine.
+`xlsx-print.ts` extracts only `xl/workbook.xml` for its print-area
+check, using the existing ZIP and XML parsers. It allows up to one
+sheet-qualified absolute A1 area per local sheet index. It refuses
+commas, including within quoted sheet names, because GridCraft 0.20.0
+splits at the first comma and silently omits later disjoint areas.
+GridCraft then runs `file.open` and `file.exportPdf` with
+`sheets: "all"` to target the visible worksheets. Import warnings cause
+failure, not fallback. There is no print-plan or coverage validation.
 
-GridCraft opens the staged copy and runs `file.printPreview` and
-`file.exportPdf` with `sheets: "all"` in one CLI session. Commands are
-exec arguments with fixed keys and JSON parameters, not shell text. The
-wrapper requires a warning-free import and one or more planned pages for
-every visible sheet in workbook order, no hidden-sheet pages, and exact
-preview coverage of each declared rectangle. It refuses the 2,000-page
-cap at which 0.20.0 silently truncates. The report's bytes and page
-count must agree with the file and independently loaded PDF. Only counts
-and version/selection metadata reach the model. For both XLSX export
-backends, the wrapper reads at most 128 MiB plus one byte (to detect
-growth), and validates PDFs no larger than 128 MiB in a separate
-finite-time child, with parser diagnostics captured, not returned. This
-bounds validation input, not renderer disk use. These checks do not
-prove what was drawn on a page. Either renderer can recalculate
-formulas, and LibreOffice can print hidden sheets. Neither is a
-confidentiality sanitizer.
+The staged PDF must load and have at least one page before atomic
+publication by rename from a private sibling directory. WordCraft and
+XLSX PDFs are limited to 128 MiB for validation. XLSX PDF parsing runs
+in a child to capture parser logs; those logs and backend diagnostics
+are not returned. Cancellation is checked before publication. Cleanup is
+attempted on all exits, with a path-free warning if it fails. Results
+give output path, page count, backend name/version, warnings, and
+`wordcraftReview` for WordCraft, not document contents or images.
 
-`office-export.ts` probes the selected executable's version before
-copying the input. WordCraft also checks that the `convert` usage
-advertises `--strict` and `--markup`, always passes `--strict`, ignores
-`WORDCRAFT_PASSWORD`, and does not request field updates. Strict refusal
-covers missing glyphs and missing/undecodable pictures reported by
-WordCraft, not general fidelity. Only that CLI is invoked, not the
-launcher or desktop app. WordCraft's subprocess calls each have a
-30-second timeout and a 64 KiB output buffer per stream; its PDF must be
-at most 128 MiB for validation.
-
-All backends use a private temporary directory and neutral filenames;
-LibreOffice also isolates its profile. Backend diagnostics and parser
-errors are not returned. Zero exit status without a regular PDF that
-loads and has at least one page is a failure. Export resolves the source
-and destination directory (or its existing ancestors) before conversion.
-It rechecks the directory resolution and distinct paths before renaming
-from a private temporary directory beside the resolved destination.
-These checks are not a lock against concurrent filesystem changes.
-Cancellation is checked before the rename. Cleanup is attempted on exit;
-a failure adds a path-free warning to the result or error. Results
-return output path, page count, backend name/version, warnings, and
-`wordcraftReview` for WordCraft, not page images or document contents.
-Exported PDFs, including XLSX print pages and WordCraft markup, can
-contain sensitive contents. Trusted local inputs, directories and
-executables are required; conversion is not a sandbox. Use PDF rendering
-for a separate visual check. No automatic orphan/overflow detection,
-visual comparison, or Microsoft Office equivalence is implied by
-validation.
+Neither basic PDF validation nor a page count establishes Microsoft
+Office fidelity, pagination quality, or content coverage. Both XLSX
+renderers can recalculate formulas; LibreOffice can print hidden sheets,
+and visible data can disclose hidden information. Export is not
+sanitization or a sandbox. Use trusted local files and executables and
+inspect PDFs locally before sharing.
 
 ## DOCX tracked replacement
 

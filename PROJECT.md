@@ -23,15 +23,13 @@ workbook OOXML and CSV data locally, mutate only needed package parts,
 and return structural metadata rather than spreadsheet contents.
 
 LibreOffice provides Office-to-PDF rendering for image reads and final
-PPTX PDF export. Final XLSX PDF export prefers GridCraft, guarded
-against unsupported print areas and incomplete visible-sheet plans. It
-stages in a bounded child that verifies ZIP lengths and CRCs. It falls
-back to LibreOffice only for confirmed absence with no explicit backend;
-both XLSX backends cap PDF validation at 128 MiB. Final DOCX PDF export
-prefers strict WordCraft with an explicit review-visibility choice;
-missing-binary fallback to LibreOffice is allowed only with neither
-backend nor review specified. No renderer establishes Microsoft Office
-fidelity. Docxquisite remains a narrow tracked-edit tool, not a
+PPTX PDF export. Final XLSX PDF export prefers GridCraft and refuses
+disjoint print areas. Final DOCX PDF export prefers strict WordCraft
+with an explicit review-visibility choice. Both allow LibreOffice
+fallback on POSIX only for a missing CLI, never for a failed render or
+an explicit backend or review request. Final export identifies the
+actual renderer but does not establish Microsoft Office fidelity or
+content coverage. Docxquisite remains a narrow tracked-edit tool, not a
 conversion backend. Template-oriented DOCX operations include restricted
 cover/body composition, indexed explicit story formatting, row cloning,
 and image bounding. PDF comments add highlight annotations to existing
@@ -81,10 +79,10 @@ The current pre-1.0 source implements:
   DrawingML image bounds;
 - explicit Office-to-PDF export with validated output, backend/version,
   and page counts: DOCX prefers strict WordCraft with explicit
-  clean/markup visibility; XLSX prefers guarded GridCraft, with explicit
-  backend selection and missing-GridCraft fallback evidence; LibreOffice
-  uses isolated profiles for PPTX and selected or eligible fallback
-  DOCX/XLSX exports;
+  clean/markup visibility; XLSX prefers GridCraft, with explicit backend
+  selection and missing-GridCraft fallback evidence; LibreOffice uses
+  isolated profiles for PPTX and selected or eligible fallback DOCX/XLSX
+  exports;
 - deterministic regression tests for the supported surface;
 - content-free XLSX layout inspection, mapped CSV-to-template filling,
   primitive automatic typing, formula and merged-range protection,
@@ -249,12 +247,11 @@ interpretation only when the task actually requires semantic inspection.
 
 ## Immediate next step
 
-Keep GridCraft XLSX PDF export within the guarded print profile in
-`ARCHITECTURE.md`. GridCraft 0.20.0 export with `sheets: "all"` silently
-omitted the second disjoint area on the fixture in
-`test/gridcraft-export.test.ts`. Do not automatically retry a refusal
-with another backend. PDF page counts and print plans do not establish
-what was drawn; inspect PDFs locally before sharing.
+Keep PDF export as a thin integration, not a document validator.
+GridCraft 0.20.0 with `sheets: "all"` silently omitted the second
+disjoint area on the fixture in `test/gridcraft-export.test.ts`. Keep
+the targeted print-area check and do not automatically retry refusals
+with another backend. Inspect PDFs locally before sharing.
 
 GridCraft XLSX recalculation is deferred. Its headless CLI can run
 `formulas.calculateNow={}` and save XLSX, but a successful save does not
@@ -331,28 +328,17 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
-GridCraft staging hardening passed `make verify` (266 passed, none
-skipped, in each test run; 97.65% lines and 97.48% functions covered)
-and `make site`. Local integrations used WordCraft 0.21.0, GridCraft
-0.20.0, LibreOffice 26.8.3.1, and a temporary launcher for the local
-docxquisite checkout. Synthetic regressions cover stored and deflated
-member preservation, invalid ZIP CRCs and lengths, staging timeout and
-metadata limits, relative/empty `PATH` entries, and oversized PDFs on
-both LibreOffice XLSX export routes. The npm dry run included the
-staging child. These are local checks, not renderer fidelity or sandbox
-certification.
-
-Guarded XLSX PDF export passed `make verify` (261 passed, one skipped:
-`docxquisite` unavailable; 97.97% line and 98.10% function coverage) and
-`make site`. Installed CLIs ran with a temporary home. GridCraft 0.20.0
-was byte-identical to the CLI in the digest-verified latest Linux x64
-release. The real integration checked visible-sheet order, hidden rows,
-columns and sheets, contiguous and disjoint print areas, and multiple
-planned pages on one worksheet. The raw GridCraft CLI printed two pages
-and omitted the second disjoint area; explicit LibreOffice 26.8.3.1
-printed all three pages. The wrapper refused the disjoint GridCraft
-export and kept the old PDF. These synthetic checks do not establish
-Excel fidelity or confidentiality. GitLab CI was not run locally.
+Simplified PDF export passed `make verify` (258 passed, none skipped in
+either test run; 97.89% line and 98.02% function coverage). Local
+synthetic tests exercise WordCraft 0.21.0 clean and markup, GridCraft
+0.20.0 visible worksheets and print areas, and LibreOffice 26.8.3.1
+explicit and missing-GridCraft routes. The real docxquisite tests used a
+temporary launcher for the local checkout. Import warnings and
+conversion failures leave prior PDFs intact and suppress renderer
+diagnostics. Previously, raw GridCraft printed two pages and omitted the
+second disjoint area on the synthetic fixture; LibreOffice printed all
+three. The wrapper still rejects that GridCraft request. The tests do
+not establish renderer fidelity, coverage or confidentiality.
 
 DOCX default routing passed `make verify` with 255 tests passed and one
 skipped (`docxquisite` unavailable); the real WordCraft test ran.
