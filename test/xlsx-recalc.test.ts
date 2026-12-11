@@ -93,6 +93,34 @@ test("recalculation replaces stale caches for cross-sheet, text, boolean and err
 	}
 });
 
+test("in-place recalculation reports cache updates without claiming the source was untouched", {
+	skip,
+	timeout: 300_000,
+}, async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-filler-recalc-in-place-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const input = join(dir, "stale.xlsx");
+	await writeFile(input, workbook());
+	const result = await executeFiller(
+		{
+			format: "xlsx",
+			action: "patch",
+			path: input,
+			output: input,
+			xlsx_recalculate: true,
+			overwrite_original: true,
+		},
+		dir,
+	);
+	assert.equal(result.details.written, true);
+	assert.equal(result.details.output, input);
+	assert.match(
+		cells(await readFile(input), "xl/worksheets/sheet1.xml").B1,
+		/<f>A1\*3<\/f><v>6<\/v>/,
+	);
+	assert.doesNotMatch(result.text, /Source was not modified|x2|#DIV/);
+});
+
 test("recalculation suppresses LibreOffice failure diagnostics", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-filler-recalc-privacy-"));
 	const previousPath = process.env.PATH;

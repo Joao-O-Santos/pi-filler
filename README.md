@@ -88,12 +88,11 @@ uses `export`, not `write`. Compose/export never accept
 explicitly instead of being ignored.
 
 Paths resolve relative to Pi's current working directory; absolute paths
-and Pi-style paths prefixed with `@` are also accepted. A write or patch
-output must differ from its input unless `overwrite_original: true` is
-set; an existing distinct output is replaced on success. Overwriting the
-original is available for DOCX patches, PPTX patches, XLSX patches and
-XLSX writes (the template), and not for Markdown-to-DOCX or PPTX writes.
-For image reads, `output` is an existing directory or PNG prefix; the
+and Pi-style paths prefixed with `@` are also accepted. Output must not
+alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
+patches and XLSX writes can replace their primary input with
+`overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot. For
+image reads, `output` is an existing directory or PNG prefix; the
 operation creates page images rather than one final PNG file.
 
 `first_page` and `last_page` select 1-based inclusive pages. Both must
@@ -630,19 +629,19 @@ render numbered PNG files; `first_page` and `last_page` select slides.
 
 ## Output and mutation behavior
 
-DOCX, PPTX, and XLSX writes and ordinary patches use temporary sibling
-files, validate the result, and rename it into place only after success.
-Tracked replacement instead uses the separate toolkit's publication
-mechanism described above. PDF and office image rendering similarly
-protects prior output until the new render succeeds.
+DOCX, PPTX, and XLSX writes and ordinary patches stage files in a
+private sibling directory, validate them, and publish by atomic rename
+with owner-only file permissions on POSIX. Tracked replacement instead
+uses the separate toolkit's publication mechanism described above. PDF
+and office image rendering similarly protects prior output until the new
+render succeeds.
 
 An existing distinct output is replaced when an operation publishes.
-Source files are not modified unless `overwrite_original: true` is set
-on a DOCX patch (`patches` or `tracked_replace`), PPTX patch, XLSX
-patch, or XLSX write (template). With it, the source is replaced
-atomically on success and left unchanged on failure. Without it, an
-output equal to the input is refused. Symlink aliases are resolved, so
-the real original is the file replaced.
+DOCX, PPTX, and XLSX write and patch outputs must differ from all inputs
+unless `overwrite_original: true` is supported and the output names the
+primary input. An intentional in-place edit replaces the real original,
+not its symlink. A different hard-linked name is refused; use the input
+path instead.
 
 Where supported, `dry_run` validates the requested operation and inputs
 without creating or replacing output; its required `output` path is

@@ -66,7 +66,10 @@ test("ordinary and strict DOCX patches clean up staging when rename fails", asyn
 		() => patchDocx(shell, output, { page: { width: 10000 } }),
 		() => patchDocxLayout(shell, output, { paragraphs: [{ from: 1, size: 11 }] }),
 	]) {
-		await assert.rejects(patch, { syscall: "rename" });
+		await assert.rejects(patch, {
+			syscall: "rename",
+			message: /^Could not publish Office package \(\w+\)$/,
+		});
 		assert.deepEqual((await readdir(join(output, ".."))).sort(), [
 			"body.docx",
 			"output.docx",

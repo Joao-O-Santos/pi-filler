@@ -6,7 +6,6 @@ import {
 	all,
 	CT,
 	children,
-	distinct,
 	type Element,
 	elements,
 	get,
@@ -27,6 +26,7 @@ import {
 	xml,
 } from "./docx-package.js";
 import type { OfficePackage } from "./ooxml.js";
+import { distinct } from "./output-path.js";
 
 export const docxComposeSchema = Type.Object(
 	{

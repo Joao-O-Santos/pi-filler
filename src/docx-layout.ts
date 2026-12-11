@@ -5,7 +5,6 @@ import {
 	all,
 	assertXmlText,
 	children,
-	distinct,
 	type Element,
 	elements,
 	get,
@@ -25,6 +24,7 @@ import {
 	W,
 	xml,
 } from "./docx-package.js";
+import { patchOutput } from "./output-path.js";
 
 const object = { additionalProperties: false, minProperties: 1 };
 const twips = () => Type.Integer({ description: "Twips (1/20 point)", minimum: 0, maximum: 31680 });
@@ -454,9 +454,8 @@ export async function patchDocxLayout(
 ) {
 	if (!Check(docxLayoutSchema, spec) || (!spec.paragraphs && !spec.cloneRows && !spec.imageBounds))
 		throw new Error("Invalid or empty docx_layout");
-	const input = resolve(inputPath),
-		output = resolve(outputPath);
-	if (input !== output || !overwriteOriginal) await distinct(output, [input]);
+	const input = resolve(inputPath);
+	const output = await patchOutput(input, resolve(outputPath), overwriteOriginal, "DOCX patch");
 	const { pkg, sha256 } = await load(input);
 	const part = spec.part ?? "word/document.xml";
 	const root = parse(pkg[part], part);

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PDFDocument } from "@cantoo/pdf-lib";
-import { distinct } from "./docx-package.js";
+import { distinct } from "./output-path.js";
 import { MissingExecutableError, type RunCommandOptions, runCommand } from "./process.js";
 import { checkGridCraftPrintAreas } from "./xlsx-print.js";
 

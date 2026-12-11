@@ -1,20 +1,11 @@
-import { randomUUID } from "node:crypto";
-import {
-	copyFile,
-	mkdir,
-	mkdtemp,
-	readFile,
-	realpath,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, posix, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseCsv } from "csv-parse/sync";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
-import { type OfficePackage, packOfficePackage, unpackOfficePackage } from "./ooxml.js";
+import { type OfficePackage, publishPackage, unpackOfficePackage } from "./ooxml.js";
+import { distinct, patchOutput } from "./output-path.js";
 import { MissingExecutableError, runCommand } from "./process.js";
 
 const MAX_COLUMN = 16_384;
@@ -884,16 +875,10 @@ async function validateAndPublishPackage(
 	throwIfAborted(signal);
 	if (output === undefined) return false;
 
-	const temporary = join(dirname(output), `.${output.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
-	await mkdir(dirname(output), { recursive: true });
-	try {
-		await writeFile(temporary, packOfficePackage(pkg));
+	await publishPackage(pkg, output, async (temporary) => {
 		validate(await load(temporary));
 		throwIfAborted(signal);
-		await rename(temporary, output);
-	} finally {
-		await rm(temporary, { force: true });
-	}
+	});
 	return true;
 }
 
@@ -905,13 +890,15 @@ export async function fillXlsxFromCsv(
 ): Promise<XlsxWriteResult> {
 	const template = resolve(templatePath);
 	const output = resolve(outputPath);
-	if (template === output && options.overwriteOriginal !== true) {
-		throw new Error(
-			"XLSX write output must differ from input; set overwrite_original to replace the template",
-		);
-	}
-	const start = parseCellAddress(options.startCell);
 	throwIfAborted(options.signal);
+	const destinationPath = await patchOutput(
+		template,
+		output,
+		options.overwriteOriginal === true,
+		"XLSX write",
+	);
+	await distinct(destinationPath, [resolve(csvPath)]);
+	const start = parseCellAddress(options.startCell);
 	const pkg = await load(template);
 	validatePackage(pkg);
 	const sheet = resolveSheet(pkg, options.sheet);
@@ -997,7 +984,7 @@ export async function fillXlsxFromCsv(
 	pkg[sheet.part] = serializeXml(worksheetDocument);
 	result.written = await validateAndPublishPackage(
 		pkg,
-		options.dryRun ? undefined : output,
+		options.dryRun ? undefined : destinationPath,
 		(candidate) =>
 			validateFilledPackage(candidate, sheet.name, destination, rows, mappedColumns, mode),
 		options.signal,
@@ -1491,34 +1478,6 @@ function assertFormulaEditableXml(bytes: Uint8Array): void {
 	visit(document[rootKey], {});
 }
 
-// Resolve existing ancestors without creating directories, including during dry runs.
-async function canonicalFormulaOutput(
-	input: string,
-	output: string,
-	overwriteOriginal = false,
-): Promise<string> {
-	const canonical = async (path: string): Promise<string> => {
-		try {
-			return await realpath(path);
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			return join(await canonical(dirname(path)), basename(path));
-		}
-	};
-	const source = await realpath(input);
-	const destination = join(await canonical(dirname(output)), basename(output));
-	if (source === destination || source === (await canonical(output))) {
-		if (!overwriteOriginal) {
-			throw new Error(
-				"XLSX patch output must differ from input; set overwrite_original to replace the source",
-			);
-		}
-		// Publish to the real source file, so a symlink alias never replaces the original with a regular file.
-		return source;
-	}
-	return destination;
-}
-
 // The ordinary object parser groups repeated tags. Reject ambiguous singleton
 // elements and alternate-prefix collisions before using the existing mutation helpers.
 function assertFormulaTree(value: unknown): void {
@@ -1856,13 +1815,8 @@ export async function patchXlsxFormulaSheets(
 	validateXlsxFormulaSheets(requests);
 	const input = resolve(inputPath);
 	const output = resolve(outputPath);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"XLSX patch output must differ from input; set overwrite_original to replace the source",
-		);
-	}
 	throwIfAborted(signal);
-	const canonicalOutput = await canonicalFormulaOutput(input, output, overwriteOriginal);
+	const destinationPath = await patchOutput(input, output, overwriteOriginal, "XLSX patch");
 	const pkg = await load(input);
 	validateFormulaPackage(pkg, true);
 	const chainChanges = discardCalculationChain(pkg);
@@ -1980,7 +1934,7 @@ export async function patchXlsxFormulaSheets(
 	};
 	const written = await validateAndPublishPackage(
 		pkg,
-		dryRun ? undefined : canonicalOutput,
+		dryRun ? undefined : destinationPath,
 		validate,
 		signal,
 	);
@@ -2092,13 +2046,8 @@ export async function recalculateXlsx(
 ) {
 	const input = resolve(inputPath);
 	const output = resolve(outputPath);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"XLSX patch output must differ from input; set overwrite_original to replace the source",
-		);
-	}
 	throwIfAborted(signal);
-	const canonicalOutput = await canonicalFormulaOutput(input, output, overwriteOriginal);
+	const destinationPath = await patchOutput(input, output, overwriteOriginal, "XLSX patch");
 	const pkg = await load(input);
 	validateFormulaPackage(pkg);
 	if (Object.keys(pkg).some((part) => /(?:^|\/)externalLinks\//i.test(part))) {
@@ -2172,7 +2121,7 @@ export async function recalculateXlsx(
 	const wouldWrite = formulaCount > 0;
 	const written = await validateAndPublishPackage(
 		pkg,
-		wouldWrite && !dryRun ? canonicalOutput : undefined,
+		wouldWrite && !dryRun ? destinationPath : undefined,
 		validate,
 		signal,
 	);
@@ -2185,8 +2134,8 @@ export async function recalculateXlsx(
 		written,
 		warnings: [
 			"Cached formula results were calculated by LibreOffice, not Microsoft Excel; function support, locale and volatile functions can differ.",
-			"Only cached values of existing formula cells were replaced; formulas and inputs are unchanged. Worksheet XML is re-serialized.",
-			"Source was not modified. Computed values are not returned.",
+			"Publication updates only cached values of existing formula cells. Formulas and non-formula cells are unchanged; worksheet XML is re-serialized.",
+			"Computed values are not returned.",
 		],
 	};
 }
@@ -2201,11 +2150,8 @@ export async function patchXlsx(
 ): Promise<XlsxPatchResult> {
 	const input = resolve(inputPath);
 	const output = resolve(outputPath);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"XLSX patch output must differ from input; set overwrite_original to replace the source",
-		);
-	}
+	throwIfAborted(signal);
+	const destinationPath = await patchOutput(input, output, overwriteOriginal, "XLSX patch");
 	validatePatch(patch.patches);
 	const range = parseRange(patch.range);
 	if (
@@ -2277,7 +2223,7 @@ export async function patchXlsx(
 	if (stylesDocument) pkg["xl/styles.xml"] = serializeXml(stylesDocument);
 	result.written = await validateAndPublishPackage(
 		pkg,
-		dryRun ? undefined : output,
+		dryRun ? undefined : destinationPath,
 		(candidate) => validatePatchedSheet(candidate, sheet.name, range, patch.patches),
 		signal,
 	);

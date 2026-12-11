@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T19:50:03Z",
+  "confirmedAt": "2026-12-11T20:23:51Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,20 +15,20 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:d0a551e314a37c11018c2fe64063e8f9d4f9071c20bf1f800390b3ec05a49d81",
+      "fingerprint": "sha256:38ee9add1c38674a5c3e04d4b202758a317e52ae36bae131730d09dc8f588786",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:50:03Z",
-        "reason": "Documented ordinary staging, targeted print-area refusal, backend selection, and basic PDF validation without coverage verification."
+        "at": "2026-12-11T20:23:51Z",
+        "reason": "Documented Office input alias checks, explicit source replacement, and private staging. make verify: 278 passed, none skipped; make site passed."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:103e0435cb95d24619212a0356e2e3832ed317df291f446d4c4a762deabd810f",
+      "fingerprint": "sha256:ed9f259e52b9c5459b08b404a6db16d0dd0675805e6ae0f93ada9ac9bcf03578",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:50:03Z",
-        "reason": "Aligned backend selection, review visibility, diagnostics privacy, and renderer limits with the tool contract."
+        "at": "2026-12-11T20:23:51Z",
+        "reason": "Aligned output alias policy and Office output permissions with the tool contract."
       }
     },
     {

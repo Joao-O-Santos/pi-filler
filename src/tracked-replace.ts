@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { patchOutput } from "./output-path.js";
 import { MissingExecutableError, runCommand } from "./process.js";
 
 export interface TrackedReplacement {
@@ -154,11 +155,12 @@ export async function replaceTracked(
 ): Promise<{ output: string; source_sha256: string; output_sha256: string }> {
 	checkAbort(signal, false);
 	validateTrackedReplacement(replacement);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"DOCX tracked replacement output must differ from input; set overwrite_original to replace the source",
-		);
-	}
+	const target = await patchOutput(
+		resolve(cwd, input),
+		resolve(cwd, output),
+		overwriteOriginal,
+		"DOCX tracked replacement",
+	);
 	const capabilities = await protocol({ operation: "capabilities" }, cwd, signal);
 	if (
 		!exactKeys(capabilities, ["protocol_version", "operations", "replace_limitations"]) ||
@@ -187,7 +189,7 @@ export async function replaceTracked(
 		{
 			operation: "replace_tracked",
 			input,
-			output,
+			output: target,
 			...replacement,
 			expected_sha256: sourceHash,
 			// Sent only when requested, so docxquisite builds without this field keep working.
@@ -198,7 +200,7 @@ export async function replaceTracked(
 	);
 	if (
 		!exactKeys(result, ["output", "source_sha256", "output_sha256", "checks", "limitations"]) ||
-		result.output !== output ||
+		result.output !== target ||
 		result.source_sha256 !== sourceHash ||
 		typeof result.output_sha256 !== "string" ||
 		!hashPattern.test(result.output_sha256) ||
@@ -208,9 +210,8 @@ export async function replaceTracked(
 		throw new Error(unknownOutcome);
 	}
 	try {
-		const outputPath = resolve(cwd, output);
-		if (!(await stat(outputPath)).isFile()) throw new Error("Not a regular file");
-		const outputHash = await fingerprint(outputPath, signal);
+		if (!(await stat(target)).isFile()) throw new Error("Not a regular file");
+		const outputHash = await fingerprint(target, signal);
 		checkAbort(signal, true);
 		if (outputHash !== result.output_sha256) throw new Error("Output hash mismatch");
 	} catch {

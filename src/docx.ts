@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { dirname, join, posix, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
-import { normalizeTarget, orderedXmlOptions, publishPackage, W } from "./docx-package.js";
-import { type OfficePackage as Package, unpackOfficePackage } from "./ooxml.js";
+import { normalizeTarget, orderedXmlOptions, W } from "./docx-package.js";
+import { type OfficePackage as Package, publishPackage, unpackOfficePackage } from "./ooxml.js";
+import { patchOutput } from "./output-path.js";
 
 export interface DocxPatchSet {
 	page?: { width?: number; height?: number; orientation?: "portrait" | "landscape" };
@@ -676,12 +676,7 @@ export async function patchDocx(
 	overwriteOriginal = false,
 ): Promise<DocxPatchResult> {
 	const input = resolve(inputPath);
-	const output = resolve(outputPath);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"DOCX patch output must differ from input; set overwrite_original to replace the source",
-		);
-	}
+	const output = await patchOutput(input, resolve(outputPath), overwriteOriginal, "DOCX patch");
 	validatePatch(patch);
 	const pkg = await load(input);
 	validatePackage(pkg);
@@ -697,8 +692,7 @@ export async function patchDocx(
 		written: false,
 	};
 	if (dryRun) return result;
-	const temporary = join(dirname(output), `.${output.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
-	await publishPackage(pkg, output, inspectDocx, temporary);
+	await publishPackage(pkg, output, inspectDocx);
 	result.written = true;
 	return result;
 }

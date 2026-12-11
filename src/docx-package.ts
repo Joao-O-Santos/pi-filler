@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, posix, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { posix } from "node:path";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
-import { type OfficePackage, packOfficePackage, unpackOfficePackage } from "./ooxml.js";
+import { type OfficePackage, publishPackage, unpackOfficePackage } from "./ooxml.js";
 
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 export const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -257,35 +257,6 @@ export async function load(path: string) {
 	const pkg = unpackOfficePackage(bytes, "DOCX");
 	validate(pkg);
 	return { pkg, sha256: hash(bytes) };
-}
-export async function distinct(output: string, inputs: string[]): Promise<void> {
-	for (const input of inputs) {
-		if (resolve(output) === resolve(input)) throw new Error("Output must differ from every input");
-		try {
-			const [a, b] = await Promise.all([stat(input), stat(output)]);
-			if (a.dev === b.dev && a.ino === b.ino) throw new Error("Output aliases an input");
-			if ((await realpath(input)) === (await realpath(output)))
-				throw new Error("Output aliases an input");
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-		}
-	}
-}
-export async function publishPackage(
-	pkg: OfficePackage,
-	output: string,
-	inspect: (path: string) => Promise<unknown>,
-	temporary?: string,
-): Promise<void> {
-	await mkdir(dirname(output), { recursive: true });
-	temporary ??= join(dirname(output), `.pi-filler-${randomUUID()}.docx`);
-	try {
-		await writeFile(temporary, packOfficePackage(pkg));
-		await inspect(temporary);
-		await rename(temporary, output);
-	} finally {
-		await rm(temporary, { force: true });
-	}
 }
 export async function publish(pkg: OfficePackage, output: string): Promise<void> {
 	validate(pkg);

@@ -315,7 +315,7 @@ export const fillerSchema = Type.Object(
 		output: Type.Optional(
 			Type.String({
 				description:
-					"New document path, or existing output directory/PNG prefix for view=image; image reads create PNG files",
+					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. For view=image, an existing output directory/PNG prefix; image reads create PNG files",
 				minLength: 1,
 			}),
 		),
@@ -503,7 +503,7 @@ export const fillerSchema = Type.Object(
 		xlsx_recalculate: Type.Optional(
 			Type.Boolean({
 				description:
-					"XLSX recalculation request; must be true. Mutually exclusive with sheet, range, xlsx_patches, xlsx_formula, xlsx_formulas, and xlsx_formula_sheets. Requires distinct output; dry_run preserves output. Recomputes every formula cell's cached value with headless LibreOffice and writes only those cached values; formulas and inputs are unchanged. Returns counts and warnings, never formula text or values. Requires libreoffice on PATH.",
+					"XLSX recalculation request; must be true. Mutually exclusive with sheet, range, xlsx_patches, xlsx_formula, xlsx_formulas, and xlsx_formula_sheets. Requires distinct output unless overwrite_original is true; dry_run preserves output. Recomputes every formula cell's cached value with headless LibreOffice and writes only those cached values, leaving formulas and non-formula cells unchanged. Returns counts and warnings, never formula text or values. Requires libreoffice on PATH.",
 			}),
 		),
 		dry_run: Type.Optional(
@@ -517,7 +517,7 @@ export const fillerSchema = Type.Object(
 			Type.Boolean({
 				default: false,
 				description:
-					"Allow the output to be the input path, replacing the source file on successful publication (DOCX patch with patches or tracked_replace, PPTX patch, XLSX patch, XLSX write, XLSX recalculation). Without it the output must differ from the input. An existing distinct output is always replaced on success; a dry run never writes. Not accepted for DOCX/PPTX Markdown writes.",
+					"Allow the output to be the input path, replacing the source file on successful publication (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation). Without it the output must differ from the input. An existing distinct output is always replaced on success; a dry run never writes. Not accepted for DOCX/PPTX Markdown writes.",
 			}),
 		),
 		literal: Type.Optional(
@@ -539,7 +539,7 @@ export const fillerSchema = Type.Object(
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive page for PDF read/search or DOCX/PDF/XLSX image read; must not precede first_page",
+					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page",
 				minimum: 1,
 			}),
 		),
@@ -992,7 +992,6 @@ export async function executeFiller(
 		}
 
 		const output = normalizePath(input.output ?? "", cwd);
-		if (output === path) throw new Error("DOCX write output must differ from input");
 		const referenceDocx = input.reference_docx
 			? normalizePath(input.reference_docx, cwd)
 			: undefined;
@@ -1039,7 +1038,6 @@ export async function executeFiller(
 		}
 
 		const output = normalizePath(input.output ?? "", cwd);
-		if (output === path) throw new Error("PPTX write output must differ from input");
 		const referencePptx = input.reference_pptx
 			? normalizePath(input.reference_pptx, cwd)
 			: undefined;
@@ -1205,7 +1203,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"For filler PDF comments, use format pdf, action patch, path (input), output (new distinct file), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). text is the exact case-sensitive phrase to highlight and must match exactly once on that page; comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns ids, page, subtype, author, comment text, anchor when available, and modified date. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported.",
 			"For final PDF export use format pdf, action export, path (DOCX/PPTX/XLSX), distinct output (.pdf), and no view. DOCX prefers WordCraft in strict mode: ask the user if the required wordcraft_review choice is unclear, clean (no printed review markup) or markup (requests printed comments and revisions). XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice. Select export_backend explicitly only when intended: wordcraft for DOCX, gridcraft for XLSX, libreoffice for all (no wordcraft_review). LibreOffice fallback is only for a missing CLI on POSIX with no explicit backend or review request. Do not silently retry failed exports with another renderer.",
 			"PDF export reports the actual backend/version, pageCount, output and warnings, not document contents or XLSX diagnostics. Page count does not guarantee content coverage or Microsoft Office fidelity. LibreOffice may print hidden content; XLSX renderers may recalculate formulas. Do not read private workbook or PDF contents into model context just to export. Review the PDF locally before sharing, including pagination, overflow and review visibility. Clean is not sanitization. Cleanup failure means private temporary files may remain.",
-			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Without it the output must differ from the input.",
+			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Output must not alias any input, including references and CSV, except the primary input with overwrite_original: true. For in-place writes, use the primary input path.",
 			"For filler image output, use an existing directory or PNG prefix; the operation creates numbered page/slide images, not one final PNG. DOCX, PPTX, and XLSX images convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page select resulting pages.",
 			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. Text conversion uses pandoc (or Weavon on PATH as pandoc): DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps all CSV ordinals or all exact headers to XLSX columns.",
 			"When an XLSX write or patch can perform the requested deterministic transformation without inspecting CSV or cell contents, do not read those contents into model context merely to carry out the transformation. Processing stays local and results do not return cell or CSV contents.",

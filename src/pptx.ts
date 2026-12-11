@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, posix, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { posix, resolve } from "node:path";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
-import { type OfficePackage, packOfficePackage, unpackOfficePackage } from "./ooxml.js";
+import { type OfficePackage, publishPackage, unpackOfficePackage } from "./ooxml.js";
+import { patchOutput } from "./output-path.js";
 
 export interface PptxPatchSet {
 	slideSize?: { width?: number; height?: number };
@@ -480,12 +480,7 @@ export async function patchPptx(
 	overwriteOriginal = false,
 ): Promise<PptxPatchResult> {
 	const input = resolve(inputPath);
-	const output = resolve(outputPath);
-	if (input === output && !overwriteOriginal) {
-		throw new Error(
-			"PPTX patch output must differ from input; set overwrite_original to replace the source",
-		);
-	}
+	const output = await patchOutput(input, resolve(outputPath), overwriteOriginal, "PPTX patch");
 	validatePatch(patch);
 	const pkg = await load(input);
 	validatePackage(pkg);
@@ -502,15 +497,7 @@ export async function patchPptx(
 		written: false,
 	};
 	if (dryRun) return result;
-	const temporary = join(dirname(output), `.${output.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
-	await mkdir(dirname(output), { recursive: true });
-	try {
-		await writeFile(temporary, packOfficePackage(pkg));
-		await inspectPptx(temporary);
-		await rename(temporary, output);
-		result.written = true;
-		return result;
-	} finally {
-		await rm(temporary, { force: true });
-	}
+	await publishPackage(pkg, output, inspectPptx);
+	result.written = true;
+	return result;
 }

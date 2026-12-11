@@ -1,7 +1,7 @@
 // biome-ignore-all format: fixture-heavy regression tests preserve readable XML literals
 
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -218,7 +218,7 @@ test("routes PPTX text reads, search, and Markdown writes through filler", async
 		assert.ok(args.includes(`--reference-doc\n${input}\n`));
 		const priorOutput = await readFile(output);
 		await script(directory, "pandoc", 'echo "PPTX conversion fixture failure" >&2; exit 2');
-		await assert.rejects(executeFiller({format:"pptx",action:"write",path:source,output},directory),/PPTX conversion fixture failure/);
+		await assert.rejects(executeFiller({format:"pptx",action:"write",path:source,output},directory),{ message: "pandoc exited with code 2" });
 		assert.deepEqual(await readFile(output),priorOutput);
 		assert.deepEqual(await readFile(input),originalInput);
 		assert.equal(await readFile(source,"utf8"),"# Slides\n\nContent\n");
@@ -246,7 +246,7 @@ test("PPTX writes honor cwd and preserve output on invalid conversion", async (t
 		await assert.rejects(() => writePptx(source, output, { env, cwd }), /Invalid PPTX ZIP/);
 		assert.equal(await readFile(cwdLog, "utf8"), `${cwd ?? directory}\n`);
 		assert.equal(await readFile(output, "utf8"), "previous output");
-		assert.deepEqual((await readdir(directory)).filter(name => name.endsWith(".tmp")), []);
+		assert.deepEqual((await readdir(directory)).filter((name) => name.startsWith(".pi-filler-")), []);
 	}
 	await assert.rejects(() => writePptx(source, source, { env }), /PPTX write output must differ from input/);
 });

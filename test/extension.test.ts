@@ -66,7 +66,7 @@ async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessE
 
 	const pandoc = [
 		'printf "%s\\n" "$@" > "$PANDOC_LOG"',
-		'if [ "$PANDOC_FAIL" = "1" ]; then echo "pandoc failed" >&2; exit 2; fi',
+		'if [ "$PANDOC_FAIL" = "1" ]; then echo "pandoc failed: synthetic-content /private/source.md" >&2; exit 2; fi',
 		'if [ "$1" = "--from=markdown-smart" ]; then',
 		'  previous=""',
 		'  for arg do',
@@ -358,7 +358,7 @@ test("reports Pandoc failures and rejects identical DOCX paths", async () => {
 			writeDocx(source, join(directory, "out.docx"), {
 				env: { ...env, PANDOC_FAIL: "1" },
 			}),
-		/pandoc failed/,
+		{ message: "pandoc exited with code 2" },
 	);
 	await assert.rejects(
 		() =>

@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { type TruncationResult, truncateHead } from "@earendil-works/pi-coding-agent";
 import { inspectDocx } from "./docx.js";
+import { distinct } from "./output-path.js";
 import { inspectPptx } from "./pptx.js";
 import { commandError, type RunCommandOptions, runCommand } from "./process.js";
 
@@ -117,29 +117,38 @@ async function writeMarkdown(
 	const output = resolve(outputPath);
 	if (source === output)
 		throw new Error(`${format.toUpperCase()} write output must differ from input`);
-	const temporary = join(
-		dirname(output),
-		`.${output.split(/[\\/]/).pop() ?? `output.${format}`}.${randomUUID()}.tmp`,
-	);
-	await mkdir(dirname(output), { recursive: true });
-	const args = [
-		format === "docx" ? "--from=markdown-smart" : "--from=gfm",
-		`--to=${format}`,
-		"--output",
-		temporary,
-	];
-	if (reference) args.push("--reference-doc", resolve(reference));
-	args.push(source);
+	await distinct(output, reference ? [source, resolve(reference)] : [source]);
+	let staging: string | undefined;
 	try {
+		await mkdir(dirname(output), { recursive: true });
+		staging = await mkdtemp(join(dirname(output), ".pi-filler-"));
+		const temporary = join(staging, `output.${format}`);
+		const args = [
+			format === "docx" ? "--from=markdown-smart" : "--from=gfm",
+			`--to=${format}`,
+			"--output",
+			temporary,
+		];
+		if (reference) args.push("--reference-doc", resolve(reference));
+		args.push(source);
 		const result = await runCommand("pandoc", args, {
 			...options,
 			cwd: options.cwd ?? dirname(source),
+			hideErrorDiagnostics: true,
 		});
 		if (result.code !== 0) throw commandError(result, "pandoc");
 		await (format === "docx" ? inspectDocx(temporary) : inspectPptx(temporary));
+		await chmod(temporary, 0o600);
 		await rename(temporary, output);
+	} catch (error) {
+		const { path, code } = error as NodeJS.ErrnoException;
+		if (path) throw new Error(`Could not publish Pandoc output (${code})`);
+		throw error;
 	} finally {
-		await rm(temporary, { force: true });
+		if (staging)
+			await rm(staging, { recursive: true, force: true }).catch(() => {
+				throw new Error("Pandoc staging cleanup failed; private files may remain");
+			});
 	}
 }
 

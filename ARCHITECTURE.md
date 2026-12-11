@@ -45,11 +45,15 @@ and ranges as A1 notation. `start_cell` supplies the write row and the
 default upper-left column; explicit XLSX map destinations are absolute.
 Unsupported combinations and operation-irrelevant parameters are
 rejected explicitly. Paths and required query/output values cannot be
-empty. Writes and patches require an output distinct from the input.
-`dry_run` is supported for ordinary/layout DOCX patches, DOCX
-composition, PPTX patches and XLSX writes/patches; it still requires an
-output path but does not create or replace it. Export has no dry-run
-mode. DOCX `tracked_replace` rejects `dry_run`, even `false`.
+empty. DOCX, PPTX, and XLSX write and patch outputs must not alias an
+input (including a reference document or source CSV). Where supported,
+`overwrite_original: true` allows replacement of the primary input
+through its own path or a symlink, not through another hard-linked name.
+These checks are not a lock against concurrent path changes. `dry_run`
+is supported for ordinary/layout DOCX patches, DOCX composition, PPTX
+patches and XLSX writes/patches; it still requires an output path but
+does not create or replace it. Export has no dry-run mode. DOCX
+`tracked_replace` rejects `dry_run`, even `false`.
 
 Prompt guidance supplies the compact operation matrix needed to choose a
 valid call without retrying through invalid combinations. It names path
@@ -249,10 +253,10 @@ content level. Non-target cells in selected worksheets retain their
 content under the same conservative XML restrictions as single-cell
 edits.
 
-XLSX writes and patches require a distinct output path. They run through
-the file mutation queue, build and validate a temporary sibling package,
-and rename it only after successful validation. Dry runs parse all local
-inputs but return only structural operation metadata.
+XLSX writes and patches run through the file mutation queue, validate a
+package staged in a private sibling directory, and rename it only after
+successful validation. Dry runs parse all local inputs but return only
+structural operation metadata.
 
 ## PPTX conversion and rendering
 
@@ -290,9 +294,10 @@ spans instead of treating them as literal GFM text. PPTX remains GFM. A
 reference DOCX supplies template defaults, not lossless recovery of
 original Word layout, comment threads, or every revision type.
 
-DOCX generation writes to a temporary sibling, validates the generated
-ZIP/OOXML package, and renames it to the requested output only after
-validation succeeds.
+Pandoc writes into a private sibling directory. After ZIP/OOXML
+validation the file is restricted to owner-only permissions on POSIX and
+renamed to the requested output. Conversion errors suppress Pandoc
+diagnostics, which can include local paths or source content.
 
 ## DOCX OOXML
 
@@ -506,9 +511,10 @@ package part.
 
 Ordinary DOCX patches reject empty requests and incompatible line-number
 settings and are validated against the requested resulting formatting.
-Writes and ordinary patches use temporary sibling files and atomic
-renames. Tracked replacement follows the separate output-policy and hash
-checks above. Source files are not intentionally modified.
+Office writes and ordinary patches use private sibling directories and
+atomic renames. Published files have owner-only permissions on POSIX.
+Tracked replacement follows the separate toolkit and hash checks above.
+In-place publication requires explicit `overwrite_original`.
 
 ## Scope boundary
 

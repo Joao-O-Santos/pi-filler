@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
@@ -94,4 +94,21 @@ test("real toolkit tracked replacement preserves independent review markup and r
 	await assert.rejects(call("overlap.docx", "commented", hash));
 	await assert.rejects(readFile(join(dir, "overlap.docx")), { code: "ENOENT" });
 	assert.deepEqual(await readFile(source), Buffer.from(bytes));
+
+	const alias = join(dir, "alias.docx");
+	await symlink(source, alias);
+	const result = await executeFiller(
+		{
+			format: "docx",
+			action: "patch",
+			path: source,
+			output: alias,
+			overwrite_original: true,
+			tracked_replace: { old: "Replace this sentence.", new: "In place.", author: "Test Editor" },
+		},
+		dir,
+	);
+	assert.equal(result.details.output, alias);
+	assert.ok((await lstat(alias)).isSymbolicLink());
+	assert.match(strFromU8(unzipSync(await readFile(source))["word/document.xml"]), /In place\./);
 });
