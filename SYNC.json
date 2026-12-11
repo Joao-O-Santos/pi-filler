@@ -1,16 +1,16 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T18:23:38.825Z",
+  "confirmedAt": "2026-12-11T18:32:31.727Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:5d12ed2919aea067fdc05fddeceac3c334cf5faaa7952fbb27983306c9d7745e",
+      "fingerprint": "sha256:78e03f7a8328b280273e18d0f16b52fa8cf609866618004843471b9ea9fb54d7",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T18:23:38.825Z",
-        "reason": "Verified PDF export cleanup and destination checks, with synthetic regressions and targeted GitLab coverage. make verify: 253 passed, 1 skipped (docxquisite unavailable); make site and the targeted test with the checksum-verified latest WordCraft CLI passed locally."
+        "at": "2026-12-11T18:32:31.727Z",
+        "reason": "Documented the GridCraft recalculation blocker reproduced with the digest-verified official CLI; no routing or implementation changes. make verify: 253 passed, 1 skipped (docxquisite unavailable); make site passed."
       }
     },
     {

@@ -241,6 +241,39 @@ interpretation only when the task actually requires semantic inspection.
 
 ## Immediate next step
 
+GridCraft XLSX recalculation is deferred. Its headless CLI can run
+`formulas.calculateNow={}` and save XLSX, but a successful save does not
+establish that every exported cache is a fresh, faithful result. In a
+synthetic two-sheet workbook tested with the digest-verified official
+Linux GridCraft 0.20.0 CLI, ordinary arithmetic, cross-sheet references,
+text (including empty text), booleans and division errors exported as
+expected. To reproduce the failures, start with the synthetic workbook
+in `test/xlsx-recalc.test.ts` and run the CLI as follows:
+
+```sh
+gridcraft-cli run --in input.xlsx --cmd 'formulas.calculateNow={}' \
+  --cmd 'formulas.errorChecking={}' --out output.xlsx
+```
+
+Replacing `S!B1` with `1+` and setting its cache to 925 left that stale
+value in the successful export; `'T 2'!A1` recalculated to 926.
+Replacing the formula with `B1+1` instead produced a full reported
+calculation count (7), while the XLSX writer serialized the internal
+circular error and its propagated error as numeric zero, even when
+`S!B1` started with no cache. Those zeros pass a structural type/value
+check.
+
+The `calculateNow` count is an aggregate over calculation passes, not
+per-cell proof of recalculation. `formulas.errorChecking` reported the
+circle but did not report the skipped formula; its error entries are
+bounded and include formula text. The existing cache graft cannot rely
+on either signal as a complete result contract. Revisit with a strict
+headless API that identifies each freshly evaluated scalar cache and
+refuses skipped calculations, spills and unrepresentable errors, or
+with a separately justified restricted input profile and tests proving
+the same guarantees. No GridCraft route or automatic fallback is
+exposed; LibreOffice behavior is unchanged.
+
 Template layout implementation is complete for the bounded operations
 above. Effective-style resolution, generic OOXML merging, contact
 sheets, automatic orphan/overflow detection, and visual comparison
