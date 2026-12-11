@@ -423,6 +423,12 @@ validation.
 
 ## DOCX tracked replacement
 
+For suitable tracked text edits in near-final DOCX files where fidelity
+and preserving unrelated package parts matter, prompt guidance prefers
+this route over conversion round-trips. It is not a renderer or general
+editor, does not support untracked edits, and does not guarantee Word
+fidelity.
+
 A DOCX patch takes exactly one of `patches`, `docx_layout` and
 `tracked_replace`. Tracked replacement requires `path`, a distinct
 `output` (an existing one is replaced on success), and an object with

@@ -208,7 +208,13 @@ test("schema and prompt expose tracked replacement", () => {
 		`${registered?.promptSnippet} ${registered?.promptGuidelines?.join(" ")}`,
 		/tracked_replace/,
 	);
-	assert.match(registered?.promptGuidelines?.join(" ") ?? "", /docxquisite on PATH/);
+	const guidance = registered?.promptGuidelines?.join(" ") ?? "";
+	assert.match(guidance, /docxquisite on PATH/);
+	assert.match(
+		guidance,
+		/near-final DOCX files.*prefer tracked_replace over conversion round-trips/,
+	);
+	assert.match(guidance, /does not support untracked edits or guarantee Word fidelity/);
 });
 
 test("tracked replacement replaces an existing output and forwards overwrite_original only when requested", async (t) => {

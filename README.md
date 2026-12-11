@@ -200,6 +200,12 @@ inputs.
 
 ### Tracked replacement
 
+For near-final DOCX files where fidelity and preserving unrelated
+package parts matter, prefer this route over conversion round-trips when
+the requested tracked text edit is supported. It is not a renderer or a
+general editor and does not support untracked edits or guarantee Word
+fidelity.
+
 Use `format: "docx"`, `action: "patch"`, `path`, `output`, and exactly
 one `tracked_replace` object instead of `patches`. Omit `view` and
 `dry_run` (even `false` is rejected). The object accepts only:

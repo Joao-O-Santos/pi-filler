@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T18:32:31.727Z",
+  "confirmedAt": "2026-12-11T18:37:07.431Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,20 +15,20 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:ff9722d7224a82d1afc542f57a6ab5f9a22bf1a3ccd70d491a344750757b84dd",
+      "fingerprint": "sha256:298c08355ce2fe1aed84fdea775687f0da6c12de9a8b373d06c461de6e64e707",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:23:38.825Z",
-        "reason": "Reviewed both backends' shared destination rechecks and path-free cleanup warnings against implementation and regression tests; checks are not a filesystem lock."
+        "at": "2026-12-11T18:37:07.431Z",
+        "reason": "Aligned or reviewed against the bounded near-final DOCX tracked replacement guidance; make verify and make site passed."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:ea227bc3b09ad294c51a5d602a5e464e2cb3f8fdec9ef3616c861c886ca8d850",
+      "fingerprint": "sha256:7763e18aab92e580c588f239fd63231088880bbe828e65d530d05474d4fba233",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:23:38.825Z",
-        "reason": "Aligned the export results, cleanup warnings and stable-directory guidance with the implementation and model-facing prompt."
+        "at": "2026-12-11T18:37:07.431Z",
+        "reason": "Aligned or reviewed against the bounded near-final DOCX tracked replacement guidance; make verify and make site passed."
       }
     },
     {
@@ -62,8 +62,8 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:23:38.825Z",
-        "reason": "Reviewed the project and architecture updates against agent guidance; no agent instruction changes needed."
+        "at": "2026-12-11T18:37:07.431Z",
+        "reason": "Aligned or reviewed against the bounded near-final DOCX tracked replacement guidance; make verify and make site passed."
       }
     },
     {
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T18:23:38.825Z",
-        "reason": "Recorded the two verified export fixes as unreleased changes."
+        "at": "2026-12-11T18:37:07.431Z",
+        "reason": "Aligned or reviewed against the bounded near-final DOCX tracked replacement guidance; make verify and make site passed."
       }
     }
   ]
