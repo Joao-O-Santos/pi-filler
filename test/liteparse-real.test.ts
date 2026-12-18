@@ -5,8 +5,8 @@ import {
 	copyFile,
 	mkdir,
 	mkdtemp,
-	readFile,
 	readdir,
+	readFile,
 	rm,
 	stat,
 	truncate,
@@ -137,6 +137,99 @@ test("missing OCR data fails before LiteParse import; neither error leaks diagno
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("OCR preflight retries unreadable or failed copies and distinguishes staging errors", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-preflight-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const helper = join(dir, "helper.mjs");
+	const preload = join(dir, "preload.cjs");
+	await copyFile(new URL("../src/liteparse-helper.mjs", import.meta.url), helper);
+	await writeFile(
+		preload,
+		`const fs = require('node:fs');
+const original = { ...fs.promises };
+const first = '/usr/share/tessdata/eng.traineddata';
+const second = '/usr/share/tesseract-ocr/5/tessdata/eng.traineddata';
+for (const name of ['stat', 'open', 'copyFile']) {
+  fs.promises[name] = async (...args) => {
+    if (args[0] === first && ((name === 'open' && process.env.FAIL === 'open') ||
+        (name === 'copyFile' && process.env.FAIL === 'copy'))) throw new Error('private');
+    if (args[0] === first || args[0] === second) args[0] = process.env.MODEL;
+    return original[name](...args);
+  };
+}
+require('node:module').syncBuiltinESMExports();
+`,
+	);
+	const model = join(dir, "model");
+	await writeFile(model, "synthetic model");
+	for (const failure of ["open", "copy"]) {
+		const temporary = join(dir, failure);
+		await mkdir(temporary);
+		assert.throws(
+			() =>
+				execFileSync(process.execPath, [helper], {
+					input: JSON.stringify({ ocr: true, temporary }),
+					env: {
+						...process.env,
+						TESSDATA_PREFIX: "",
+						NODE_OPTIONS: `--require=${preload}`,
+						MODEL: model,
+						FAIL: failure,
+					},
+				}),
+			(error: unknown) => {
+				assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
+				assert.equal(error.status, 2); // Staged successfully, then import failed.
+				assert.equal(String(error.stderr), "");
+				return true;
+			},
+		);
+		assert.equal(
+			await readFile(join(temporary, "tessdata", "eng.traineddata"), "utf8"),
+			"synthetic model",
+		);
+	}
+	const copyFailure = join(dir, "copy-failure");
+	await mkdir(copyFailure);
+	assert.throws(
+		() =>
+			execFileSync(process.execPath, [helper], {
+				input: JSON.stringify({ ocr: true, temporary: copyFailure }),
+				env: {
+					...process.env,
+					TESSDATA_PREFIX: "/usr/share/tessdata",
+					NODE_OPTIONS: `--require=${preload}`,
+					MODEL: model,
+					FAIL: "copy",
+				},
+			}),
+		(error: unknown) => {
+			assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
+			assert.equal(error.status, 1);
+			assert.equal(String(error.stderr), "");
+			return true;
+		},
+	);
+	assert.throws(
+		() =>
+			execFileSync(process.execPath, [helper], {
+				input: JSON.stringify({ ocr: true, temporary: model }),
+				env: {
+					...process.env,
+					TESSDATA_PREFIX: "",
+					NODE_OPTIONS: `--require=${preload}`,
+					MODEL: model,
+				},
+			}),
+		(error: unknown) => {
+			assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
+			assert.equal(error.status, 1);
+			assert.equal(String(error.stderr), "");
+			return true;
+		},
+	);
 });
 
 test("native dependency failure is actionable and suppresses diagnostics", async () => {

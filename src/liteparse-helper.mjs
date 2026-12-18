@@ -73,17 +73,27 @@ async function prepareOcr(temporary) {
 	const directories = TESSDATA_PREFIX
 		? [resolve(TESSDATA_PREFIX)]
 		: ["/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata"];
+	let copyFailed = false;
 	for (const directory of directories) {
 		const file = join(directory, "eng.traineddata");
 		const info = await stat(file).catch(() => undefined);
 		if (!info?.isFile() || !info.size) continue;
+		const source = await open(file, "r").catch(() => undefined);
+		if (!source) continue;
+		await source.close();
 		// Stage the file so LiteParse neither writes into the installation nor
 		// sees a missing language if the original is removed during parsing.
 		const tessdataPath = join(temporary, "tessdata");
-		await mkdir(tessdataPath);
-		await copyFile(file, join(tessdataPath, "eng.traineddata"));
+		await mkdir(tessdataPath, { recursive: true });
+		try {
+			await copyFile(file, join(tessdataPath, "eng.traineddata"));
+		} catch {
+			copyFailed = true;
+			continue;
+		}
 		return { ocrBackend: "tesseract", ocrLanguage: "eng", ocrFailureFatal: true, tessdataPath };
 	}
+	if (copyFailed) throw new Error();
 }
 
 // The parent bounds execution and output; never forward parser diagnostics.
@@ -94,7 +104,7 @@ async function main() {
 	// Read stdin before returning a status so it cannot race with a broken input pipe.
 	let ocrConfig;
 	if (ocr === true) {
-		ocrConfig = await prepareOcr(temporary).catch(() => undefined);
+		ocrConfig = await prepareOcr(temporary);
 		if (!ocrConfig) {
 			process.exitCode = 6;
 			return;
