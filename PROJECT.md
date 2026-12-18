@@ -16,11 +16,13 @@ privacy-preserving spreadsheet template filling and formatting.
 ## Scope
 
 Pandoc or Weavon (available as `pandoc`) handles semantic DOCX and PPTX
-conversion. Poppler command-line tools handle PDF text and rendering.
-`pdfgrep` handles page-aware PDF search. Targeted Word and presentation
-patches operate on OOXML inside their packages. XLSX operations parse
-workbook OOXML and CSV data locally, mutate only needed package parts,
-and return structural metadata rather than spreadsheet contents.
+conversion. LiteParse handles PDF text viewing with physical page
+boundaries and original pagination; Poppler handles rendering and PDF
+comment anchors. `pdfgrep` handles page-aware PDF search. Targeted Word
+and presentation patches operate on OOXML inside their packages. XLSX
+operations parse workbook OOXML and CSV data locally, mutate only needed
+package parts, and return structural metadata rather than spreadsheet
+contents.
 
 LibreOffice provides Office-to-PDF rendering for image reads and final
 PPTX PDF export. Final XLSX PDF export prefers GridCraft and refuses
@@ -55,7 +57,9 @@ The current pre-1.0 source implements:
   combinations and default PDF text read/search on `.pdf` paths;
 - bounded, cancellable, finite-time external command execution;
 - isolated per-conversion LibreOffice profiles, cleaned on all exits;
-- PDF text, search, and selected-page rendering;
+- LiteParse PDF text reads with all-page batching, explicit physical
+  page boundaries and original pagination, plus existing PDF search and
+  selected-page rendering;
 - transactional PDF highlight comments (`pdf_comments`) on exact-once
   phrases of unrotated, unsigned pages, plus listing and editing textual
   comments on supported non-widget/non-popup annotations, using
@@ -329,10 +333,17 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
-PDF default routing passed `make verify` (292 tests passed, none
-skipped in each run) using a temporary local docxquisite launcher;
-`make site` passed. The routing regression uses synthetic command
-fixtures and retains the existing PDF extraction and search engines.
+LiteParse PDF viewing passed `make verify` (295 tests passed, none
+skipped in each run, 98.15% line and 97.71% function coverage) with a
+local docxquisite launcher; `make site` passed. Synthetic tests include
+101 physical pages, selection, cancellation and truncation. Search
+routing still uses mocked pdfgrep; these tests do not establish OCR,
+visual fidelity or extraction coverage.
+
+PDF default routing passed `make verify` (292 tests passed, none skipped
+in each run) using a temporary local docxquisite launcher; `make site`
+passed. The routing regression uses synthetic command fixtures and
+retains the existing PDF extraction and search engines.
 
 Simplified PDF export passed `make verify` (258 passed, none skipped in
 either test run; 97.89% line and 98.02% function coverage). Local

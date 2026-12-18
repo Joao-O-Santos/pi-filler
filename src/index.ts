@@ -525,14 +525,14 @@ export const fillerSchema = Type.Object(
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
-					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page",
+					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. PDF text defaults to 1; maximum 100000",
 				minimum: 1,
 			}),
 		),
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page",
+					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. PDF text defaults to all remaining pages; maximum 100000",
 				minimum: 1,
 			}),
 		),
@@ -1149,7 +1149,16 @@ export async function executeFiller(
 	}
 	if (input.view === "text") {
 		const result = await readPdfText(path, range, { signal });
-		return { text: result.text, details: { truncation: result.truncation } };
+		return {
+			text: result.text,
+			details: {
+				truncation: result.truncation,
+				pagination: result.pagination,
+				totalPages: result.totalPages,
+				firstPage: result.firstPage,
+				lastPage: result.lastPage,
+			},
+		};
 	}
 
 	const output = normalizePath(input.output ?? "", cwd);
@@ -1171,7 +1180,7 @@ export default function extension(pi: ExtensionAPI): void {
 		promptSnippet:
 			"Work directly with local DOCX, PDF, PPTX, and XLSX files using supported format/action/view combinations.",
 		promptGuidelines: [
-			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action.",
+			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse without OCR, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy; use images to inspect uncertain content.",
 			"Use filler when a supported deterministic local DOCX, PDF, PPTX, or XLSX operation satisfies the task; choose a supported format/action/view combination and provide only that operation's fields.",
 			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, review, or image; PPTX text, formatting, or image; PDF text, comments, or image; or XLSX structure or image. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
 			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported.",

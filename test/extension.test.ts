@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { unzipSync, zipSync } from "fflate";
+import { PDFDocument } from "@cantoo/pdf-lib";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import extension, { executeFiller, fillerSchema, normalizePath } from "../src/index.js";
 import { readDocxText, searchDocx, writeDocx } from "../src/pandoc.js";
-import { readPdfText, renderPdfPages, searchPdf } from "../src/pdf.js";
+import { renderPdfPages, searchPdf } from "../src/pdf.js";
 import { MissingExecutableError, runCommand } from "../src/process.js";
 
 function xml(value: string): Uint8Array<ArrayBuffer> {
@@ -166,6 +167,8 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.column_map?.description), /ordinals.*headers/);
 	assert.match(String(properties.first_page?.description), /1-based inclusive/);
 	assert.match(String(properties.first_page?.description), /DOCX\/PPTX\/XLSX image read/);
+	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /LiteParse without OCR.*physical pages.*original pagination/.test(guideline)));
 	assert.match(String(properties.dry_run?.description), /output remains required/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX structure or image/.test(guideline)));
 	assert.ok(
@@ -254,10 +257,6 @@ test("runs deterministic PDF commands", async () => {
 	const input = join(directory, "fixture.pdf");
 	await writeFile(input, "not a real PDF");
 
-	const text = await readPdfText(input, { firstPage: 2, lastPage: 2 }, { env });
-	assert.equal(text.text, "first page\nsecond page\n");
-	assert.match(await readFile(env.PDFTOTEXT_LOG ?? "", "utf8"), /-f\n2\n-l\n2/);
-
 	const search = await searchPdf(input, "Needle", {
 		env,
 		literal: true,
@@ -280,6 +279,11 @@ test("runs deterministic PDF commands", async () => {
 test("defaults PDF reads and searches without changing explicit routing", async (t) => {
 	const { directory, env } = await fakeCommands();
 	t.after(() => rm(directory, { recursive: true, force: true }));
+	const pdf = await PDFDocument.create();
+	pdf.addPage();
+	pdf.addPage();
+	const bytes = await pdf.save();
+	for (const name of ["fixture.PDF", "fixture.pdf", "fixture.bin"]) await writeFile(join(directory, name), bytes);
 	const keys = ["PATH", "PDFTOTEXT_LOG", "PDFGREP_LOG"];
 	const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
 	try {
@@ -290,7 +294,12 @@ test("defaults PDF reads and searches without changing explicit routing", async 
 			{ path: "fixture.PDF", format: "pdf" as const },
 			{ path: "fixture.bin", format: "pdf" as const, action: "read" as const },
 			{ path: "fixture.pdf", format: "pdf" as const, action: "read" as const, view: "text" as const },
-		]) assert.equal((await executeFiller(request, directory)).text, "first page\nsecond page\n");
+		]) {
+			const result = await executeFiller(request, directory);
+			assert.match(result.text, /## Physical page 2/);
+			assert.equal(result.details.pagination, "original");
+			assert.equal(result.details.totalPages, 2);
+		}
 		const search = await executeFiller({ path: "fixture.PDF", query: "Needle", literal: true, ignore_case: true, first_page: 2, last_page: 3 }, directory);
 		assert.equal(search.text, "page 2: Needle found");
 		assert.equal(search.details.matchCount, 1);

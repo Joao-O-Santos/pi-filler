@@ -88,8 +88,9 @@ normalizes errors and missing-executable messages.
 
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
-that name). PDF read/search/render use `pdftotext`, `pdfgrep`, or
-`pdftocairo`. LibreOffice handles Office image rendering, PPTX PDF
+that name). PDF text reads use LiteParse in a Node child; search and
+render use `pdfgrep` and `pdftocairo`, and comment anchoring uses
+`pdftotext`. LibreOffice handles Office image rendering, PPTX PDF
 export, selected or eligible fallback DOCX/XLSX PDF export, and XLSX
 recalculation. Each LibreOffice conversion passes a separate temporary
 `UserInstallation` file URL, preventing reuse of a live user profile or
@@ -98,19 +99,24 @@ success, failure, or cancellation.
 
 ## PDF
 
-An independent internal LiteParse adapter extracts selected physical PDF
-pages as text and Markdown, including empty pages, with OCR disabled. It
-is not connected to the tool routes. A Node subprocess reads regular
-PDFs up to 32 MiB and accepts at most 100 pages per request; its output
-is capped at 10 MiB and execution at 30 seconds. Errors suppress source
-paths and parser diagnostics. Cancellation terminates the direct child.
-Extraction is lossy and is not a sandbox or a guarantee of content
-coverage.
+LiteParse extracts PDF Markdown with explicit physical page boundaries,
+including empty pages, and OCR disabled. Text reads default to all
+pages, batching up to 100 pages at a time; inclusive selection is
+limited to 100,000 pages. Details report original pagination, total page
+count, selected first and actual last page (null for an empty
+selection), and output truncation. Extracted text over 32 MiB fails
+rather than silently dropping pages; select a smaller range. Each Node
+subprocess reads regular PDFs up to 32 MiB, has a 10 MiB output cap and
+a 30-second timeout. Errors suppress source paths and parser
+diagnostics. Cancellation terminates the direct child. Extraction is
+lossy and is not a sandbox or a guarantee of content coverage.
+Concurrent source changes are not locked; a changed page count across
+batches fails.
 
-PDF text reading uses `pdftotext -layout`. Search uses `pdfgrep` so
-matches remain page-aware and may be restricted to a page range. Literal
-search uses pdfgrep's fixed-string mode. Malformed search output is
-rejected rather than converted into synthetic page numbers.
+Search uses `pdfgrep` so matches remain page-aware and may be restricted
+to a page range. Literal search uses pdfgrep's fixed-string mode.
+Malformed search output is rejected rather than converted into synthetic
+page numbers.
 
 Search text is bounded before it reaches the model, and tool details
 retain only the match count and truncation metadata.

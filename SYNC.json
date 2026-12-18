@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T13:05:52Z",
+  "confirmedAt": "2026-12-18T13:09:29Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:847fbb3d92e68956a7c393669c8e8187f5ec05aacad20629e03737f43075a368",
+      "fingerprint": "sha256:26e693efa6f2e10dc6994484a8220fb746ca111a05bf0310121c976ef004f36e",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T12:58:03Z",
-        "reason": "Documented implemented PDF default read and search routing and its verification."
+        "at": "2026-12-18T13:09:29Z",
+        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:f1206e85ca0b6eb482638276428a41d7ecb8f1997a1ae6964349012eea1a2ac5",
+      "fingerprint": "sha256:375450b35283a3f5db89b558ff2f39a07c6f087c63daacf6f44f913ee6a4d4e0",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:05:52Z",
-        "reason": "Documented the internal LiteParse adapter without changing tool routes."
+        "at": "2026-12-18T13:09:29Z",
+        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:d586a652e026f3625f65c685055edddaaf94b310db09b84fead7f6ad007a3a45",
+      "fingerprint": "sha256:02c72f3de520f83f130ce540ede1034bb0af88304ea3e00a9f3565dc1a1d24a1",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T12:58:03Z",
-        "reason": "Documented implemented PDF default read and search routing and its verification."
+        "at": "2026-12-18T13:09:29Z",
+        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
       }
     },
     {

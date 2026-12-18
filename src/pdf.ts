@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { type TruncationResult, truncateHead } from "@earendil-works/pi-coding-agent";
+import { extractLiteParse } from "./liteparse.js";
 import { commandError, type RunCommandOptions, runCommand } from "./process.js";
 
 export interface PageRange {
@@ -11,6 +12,10 @@ export interface PageRange {
 export interface PdfTextResult {
 	text: string;
 	truncation: TruncationResult;
+	totalPages: number;
+	firstPage: number;
+	lastPage: number | null;
+	pagination: "original";
 }
 
 export interface PdfSearchResult {
@@ -43,15 +48,48 @@ export async function readPdfText(
 	range: PageRange = {},
 	options?: RunCommandOptions,
 ): Promise<PdfTextResult> {
-	const source = resolve(path);
-	const result = await runCommand(
-		"pdftotext",
-		["-layout", ...pageArgs(range), source, "-"],
-		commandOptions(options, dirname(source)),
-	);
-	if (result.code !== 0) throw commandError(result, "pdftotext");
-	const truncation = truncateHead(result.stdout.toString("utf8"));
-	return { text: truncation.content, truncation };
+	const firstPage = range.firstPage ?? 1;
+	const requestedLast = range.lastPage ?? 100_000;
+	if (
+		!Number.isSafeInteger(firstPage) ||
+		!Number.isSafeInteger(requestedLast) ||
+		firstPage < 1 ||
+		requestedLast < firstPage ||
+		requestedLast > 100_000
+	) {
+		throw new Error("PDF text page range must be within 1–100000");
+	}
+	const chunks: string[] = [];
+	let totalPages = 0;
+	let bytes = 0;
+	for (let first = firstPage; first <= requestedLast; first += 100) {
+		const result = await extractLiteParse(resolve(path), {
+			firstPage: first,
+			lastPage: Math.min(first + 99, requestedLast),
+			signal: options?.signal,
+		});
+		if (totalPages && totalPages !== result.totalPages)
+			throw new Error("PDF page count changed during extraction");
+		totalPages = result.totalPages;
+		if (totalPages > 100_000) throw new Error("PDF exceeds 100000 pages");
+		for (const page of result.pages) {
+			const chunk = `## Physical page ${page.pageNum}\n\n${page.markdown}`;
+			bytes += Buffer.byteLength(chunk) + 2;
+			if (bytes > 32 * 1024 * 1024)
+				throw new Error("PDF text exceeds extraction limit; select a smaller page range");
+			chunks.push(chunk);
+		}
+		if (first + 99 >= totalPages) break;
+	}
+	const truncation = truncateHead(chunks.join("\n\n"));
+	return {
+		text: truncation.content,
+		truncation,
+		totalPages,
+		firstPage,
+		lastPage: firstPage <= totalPages ? Math.min(requestedLast, totalPages) : null,
+		pagination: "original",
+	};
 }
 
 function escapeRegex(value: string): string {

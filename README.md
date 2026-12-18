@@ -145,7 +145,17 @@ inputs.
 
 ## PDF operations
 
-- Text reads use layout-preserving extraction and optional page ranges.
+- Text reads use LiteParse Markdown without OCR, with
+  `## Physical page N` boundaries and `pagination: original` in details.
+  The default selects all pages; inclusive `first_page` defaults to 1
+  and `last_page` to the end. Details report `totalPages`, selected
+  `firstPage`, and actual `lastPage` (null if beyond the end), plus byte
+  truncation metadata. Page numbers are physical, not printed labels.
+  Selection is bounded to 100,000 pages and extracted text to 32 MiB;
+  narrower ranges can recover from the latter limit. PDFs are limited to
+  32 MiB; individual batches of 100 pages have a 30-second timeout and
+  10 MiB subprocess output limit. Extraction is lossy, may omit non-text
+  content, and is not OCR; inspect images when uncertain.
 - Comments (`patch`, `pdf_comments`) add highlight annotations with
   comment text and an author to existing text. Each item names a 1-based
   `page`, an exact case-sensitive `text` phrase that must match exactly
@@ -681,7 +691,7 @@ Required for the corresponding operations:
 - [GridCraft](https://github.com/storytold/gridcraft)'s `gridcraft-cli`
   for preferred or explicitly selected XLSX PDF export; pi-filler does
   not install or download it;
-- `pdftotext` for PDF text extraction and comment anchoring;
+- `pdftotext` for PDF comment anchoring;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
 - `pdfgrep` for page-aware PDF search; and
 - separately installed `docxquisite` on `PATH` for DOCX tracked
