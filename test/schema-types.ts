@@ -16,7 +16,7 @@ export type SchemaTypeChecks = [
 	Assert<
 		Equal<
 			FillerInput["view"],
-			"text" | "formatting" | "image" | "structure" | "review" | "comments" | undefined
+			"text" | "formatting" | "structure" | "review" | "comments" | undefined
 		>
 	>,
 	Assert<

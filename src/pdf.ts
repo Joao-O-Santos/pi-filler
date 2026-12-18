@@ -1,8 +1,6 @@
-import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { type TruncationResult, truncateHead } from "@earendil-works/pi-coding-agent";
-import { extractLiteParse, screenshotLiteParse, searchLiteParse } from "./liteparse.js";
-import { distinct, withFileMutationQueue } from "./output-path.js";
+import { extractLiteParse, searchLiteParse } from "./liteparse.js";
 
 export interface PageRange {
 	firstPage?: number;
@@ -77,10 +75,6 @@ export async function readPdfText(
 	};
 }
 
-function escapeRegex(value: string): string {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export function searchPdf(
 	path: string,
 	query: string,
@@ -92,62 +86,4 @@ export function searchPdf(
 	} = {},
 ) {
 	return searchLiteParse(resolve(path), query, options);
-}
-
-export async function renderPdfPages(
-	path: string,
-	output: string,
-	{ firstPage = 1, lastPage = 100_000 }: PageRange = {},
-	options?: { signal?: AbortSignal; source?: string },
-): Promise<string[]> {
-	if (
-		!Number.isSafeInteger(firstPage) ||
-		!Number.isSafeInteger(lastPage) ||
-		firstPage < 1 ||
-		lastPage < firstPage ||
-		lastPage > 100_000
-	)
-		throw new Error("PDF image page range must be within 1–100000");
-	const { signal, source = path } = options ?? {};
-	if (signal?.aborted) throw new Error("Operation aborted");
-	const absolute = resolve(output);
-	const asDirectory =
-		output.endsWith("/") ||
-		output.endsWith(sep) ||
-		(await stat(absolute).catch(() => undefined))?.isDirectory();
-	const directory = asDirectory ? absolute : dirname(absolute);
-	const prefixName = asDirectory
-		? basename(source, extname(source))
-		: basename(absolute).replace(/\.png$/i, "");
-	if (!prefixName) throw new Error("PDF image output needs a nonempty prefix");
-	await mkdir(directory, { recursive: true });
-	const stage = await mkdtemp(join(directory, ".pi-filler-images-"));
-	try {
-		const count = await screenshotLiteParse(resolve(path), stage, firstPage, lastPage, signal);
-		const files = Array.from({ length: count }, (_, i) =>
-			join(directory, `${prefixName}-${firstPage + i}.png`),
-		);
-		// Use the existing directory as the key so Pi resolves directory symlinks.
-		// Different spellings of a family share a queue regardless of prefix files.
-		return await withFileMutationQueue(directory, async () => {
-			const pattern = new RegExp(`^${escapeRegex(prefixName)}-\\d+\\.png$`);
-			const previous = (await readdir(directory, { withFileTypes: true })).filter(({ name }) =>
-				pattern.test(name),
-			);
-			if (previous.some((entry) => entry.isDirectory()))
-				throw new Error("A PDF image output path is a directory; use a fresh prefix");
-			const stale = previous
-				.map(({ name }) => join(directory, name))
-				.filter((file) => !files.includes(file));
-			const inputs = source === path ? [path] : [source, path];
-			for (const file of [...files, ...stale]) await distinct(file, inputs);
-			if (signal?.aborted) throw new Error("Operation aborted");
-			for (const [i, file] of files.entries())
-				await rename(join(stage, `${firstPage + i}.png`), file);
-			for (const file of stale) await rm(file, { force: true });
-			return files;
-		});
-	} finally {
-		await rm(stage, { recursive: true, force: true });
-	}
 }

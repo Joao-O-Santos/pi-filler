@@ -8,7 +8,7 @@ import { directory, documentAt, fixture, p } from "./docx-edit-fixture.js";
 test("new operation contract rejects irrelevant fields before file access and advertises units/limitations", async () => {
 	const bad = [
 		{ format: "docx", action: "export", output: "x.pdf" },
-		{ format: "pdf", action: "export", output: "x.pdf", view: "image" },
+		{ format: "pdf", action: "export", output: "x.pdf", view: "text" },
 		{ format: "pdf", action: "export", output: "x.pdf", dry_run: false },
 		{
 			format: "pdf",
@@ -50,8 +50,12 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*disjoint.*PPTX uses libreoffice.*Explicit choices never fall back/,
 	);
 	assert.match(String(props.wordcraft_review.description), /ask if unclear/);
-	assert.match(String(props.first_page.description), /converted PDF, not a PPTX slide index/);
-	assert.match(String(props.last_page.description), /DOCX\/PPTX\/XLSX image read.*converted PDF/);
+	for (const field of [props.first_page, props.last_page]) {
+		assert.match(
+			String(field.description),
+			/1-based inclusive physical page for PDF text read\/search/,
+		);
+	}
 	assert.match(String(props.xlsx_recalculate.description), /unless overwrite_original/);
 	assert.match(
 		String(props.xlsx_recalculate.description),
@@ -67,7 +71,7 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	);
 	assert.match(
 		String(props.output.description),
-		/matching numbered PNGs.*outside the selected range.*unnumbered files.*fresh prefix.*alias the source/,
+		/distinct from every input.*PDF export writes a persistent, potentially sensitive \.pdf file/,
 	);
 	assert.match(String(props.view.description), /full unpaginated list.*sensitive/);
 	assert.match(
@@ -76,8 +80,8 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	);
 	for (const requirement of [
 		/column_map.*selected CSV ordinals.*Positive decimal keys without leading zeros.*has_header=true.*case-sensitive.*case-insensitive/,
-		/image output.*replaces matching numbered PNGs.*unnumbered files.*fresh prefix.*alias the source/,
-		/image output.*inclusive PDF pages, not original PPTX slide indices/,
+		/separate Chromium web screenshot tool only after independently verifying its availability and that the intended PDF page is fully loaded/,
+		/Office documents, explicitly export to PDF first.*persists.*sensitive content.*Pagination depends on the export backend/,
 		/Listing returns the full unpaginated list.*sensitive/,
 		/xlsx_recalculate.*Check written: zero formulas leave output untouched/,
 		/action export.*when WordCraft is used, ask.*wordcraft_review.*clean.*markup/,
@@ -97,6 +101,29 @@ test("new operation contract rejects irrelevant fields before file access and ad
 			guidelines.some((line) => requirement.test(line)),
 			String(requirement),
 		);
+});
+
+test("the schema omits image view and legacy requests fail before file access", async () => {
+	assert.deepEqual(fillerSchema.properties.view.enum, [
+		"text",
+		"formatting",
+		"structure",
+		"review",
+		"comments",
+	]);
+	for (const fields of [
+		{ path: "missing.pdf" },
+		...(["docx", "pptx", "xlsx"] as const).map((format) => ({
+			format,
+			action: "read",
+			path: `missing.${format}`,
+		})),
+	]) {
+		await assert.rejects(
+			executeFiller({ ...fields, view: "image", output: "out" } as never, "/"),
+			/view=image has been removed.*separate PDF viewer.*export Office files to PDF first/,
+		);
+	}
 });
 
 test("export backend and review selection reject unsupported calls before file access", async () => {
@@ -130,7 +157,7 @@ test("export backend and review selection reject unsupported calls before file a
 			/requires DOCX export with default backend or WordCraft/,
 		],
 		[
-			{ action: "read", view: "image", export_backend: "libreoffice" },
+			{ action: "read", view: "text", output: undefined, export_backend: "libreoffice" },
 			/does not accept export_backend/,
 		],
 		[

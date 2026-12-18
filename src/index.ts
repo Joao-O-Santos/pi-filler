@@ -1,7 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, extname, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type DocxPatchSet, inspectDocx, inspectDocxReview, patchDocx } from "./docx.js";
@@ -17,10 +14,9 @@ import {
 	writeDocx,
 	writePptx,
 } from "./pandoc.js";
-import { readPdfText, renderPdfPages, searchPdf } from "./pdf.js";
+import { readPdfText, searchPdf } from "./pdf.js";
 import { annotatePdf, listPdfComments, type PdfComment } from "./pdf-annotate.js";
 import { inspectPptx, type PptxPatchSet, patchPptx } from "./pptx.js";
-import { commandError, runCommand } from "./process.js";
 import { replaceTracked, validateTrackedReplacement } from "./tracked-replace.js";
 import {
 	fillXlsxFromCsv,
@@ -286,21 +282,21 @@ export const fillerSchema = Type.Object(
 			}),
 		),
 		view: Type.Optional(
-			Type.Enum(["text", "formatting", "image", "structure", "review", "comments"], {
+			Type.Enum(["text", "formatting", "structure", "review", "comments"], {
 				type: "string",
 				description:
-					"image: LiteParse PNG screenshots at 96 DPI, using the PDF CropBox; AcroForm appearances may be missing, and PDF actions are not run. PDF comments: full unpaginated list including sensitive authors, text, and reply links",
+					"PDF comments: full unpaginated list including sensitive authors, text, and reply links",
 			}),
 		),
 		path: Type.String({
 			description:
-				"Input path: document for read/search/patch/compose; PDF text/image read, search, and new PDF highlights require a regular PDF at most 32 MiB (also applies to the temporary PDF for Office images); Markdown source for DOCX/PPTX write; template for XLSX write; DOCX/PPTX/XLSX source for PDF export",
+				"Input path: document for read/search/patch/compose; PDF text read, search, and new PDF highlights require a regular PDF at most 32 MiB; Markdown source for DOCX/PPTX write; template for XLSX write; DOCX/PPTX/XLSX source for PDF export",
 			minLength: 1,
 		}),
 		output: Type.Optional(
 			Type.String({
 				description:
-					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. Required for view=image: output directory (existing or ending in /; uses source stem) or PNG prefix (optional .png suffix). Returns paths to prefix-N.png (physical PDF page N), not inline images. Replaces matching numbered PNGs even outside the selected range; unnumbered files are not cleaned up. Use a fresh prefix; no affected file may alias the source",
+					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. PDF export writes a persistent, potentially sensitive .pdf file",
 				minLength: 1,
 			}),
 		),
@@ -532,14 +528,14 @@ export const fillerSchema = Type.Object(
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
-					"First 1-based inclusive PDF page for read/search or DOCX/PPTX/XLSX image read (in the converted PDF, not a PPTX slide index); must not exceed last_page. Defaults to 1; maximum 100000",
+					"First 1-based inclusive physical page for PDF text read/search; must not exceed last_page. Defaults to 1; maximum 100000",
 				minimum: 1,
 			}),
 		),
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive PDF page for read/search or DOCX/PPTX/XLSX image read (in the converted PDF); must not precede first_page. Defaults to all remaining pages; maximum 100000. Image reads fail above 20 selected pages or 64 MiB total PNG output",
+					"Last 1-based inclusive physical page for PDF text read/search; must not precede first_page. Defaults to all remaining pages; maximum 100000",
 				minimum: 1,
 			}),
 		),
@@ -627,14 +623,6 @@ function assertParameters(input: NormalizedInput, allowed: readonly ControlField
 	}
 }
 
-function isOfficeImageRead({ action, view, format }: NormalizedInput): boolean {
-	return (
-		action === "read" &&
-		view === "image" &&
-		(format === "docx" || format === "pptx" || format === "xlsx")
-	);
-}
-
 function assertSupported(input: NormalizedInput): void {
 	if (!input.path) throw new Error("path must not be empty");
 	if (input.action === "export") {
@@ -654,11 +642,6 @@ function assertSupported(input: NormalizedInput): void {
 		assertParameters(input, ["output", "docx_compose", "dry_run"]);
 		return;
 	}
-	if (isOfficeImageRead(input)) {
-		if (!input.output) throw new Error(`${input.format.toUpperCase()} image reads require output`);
-		assertParameters(input, ["output", "first_page", "last_page"]);
-		return;
-	}
 	if (input.format === "docx" || input.format === "pptx") {
 		const docx = input.format === "docx";
 		const format = docx ? "DOCX" : "PPTX";
@@ -672,9 +655,10 @@ function assertSupported(input: NormalizedInput): void {
 				return;
 			}
 			if (input.view !== "text" && input.view !== "formatting") {
-				const views = docx ? ", view=structure, view=review" : "";
 				throw new Error(
-					`${format} read requires view=text, view=formatting${views}, or view=image`,
+					docx
+						? "DOCX read requires view=text, view=formatting, view=structure, or view=review"
+						: "PPTX read requires view=text or view=formatting",
 				);
 			}
 			assertParameters(input, docx && input.view === "text" ? ["track_changes"] : []);
@@ -728,8 +712,7 @@ function assertSupported(input: NormalizedInput): void {
 
 	if (input.format === "xlsx") {
 		if (input.action === "read") {
-			if (input.view !== "structure")
-				throw new Error("XLSX read requires view=structure or view=image");
+			if (input.view !== "structure") throw new Error("XLSX read requires view=structure");
 			assertParameters(input, []);
 			return;
 		}
@@ -819,14 +802,7 @@ function assertSupported(input: NormalizedInput): void {
 		assertParameters(input, []);
 		return;
 	}
-	if (input.view !== "text" && input.view !== "image") {
-		throw new Error("PDF read requires view=text, view=image, or view=comments");
-	}
-	if (input.view === "image") {
-		if (!input.output) throw new Error("PDF image reads require output");
-		assertParameters(input, ["output", "first_page", "last_page"]);
-		return;
-	}
+	if (input.view !== "text") throw new Error("PDF read requires view=text or view=comments");
 	assertParameters(input, ["ocr", "first_page", "last_page"]);
 }
 
@@ -844,6 +820,11 @@ export async function executeFiller(
 	cwd: string,
 	signal?: AbortSignal,
 ): Promise<FillerResult> {
+	if ((request.view as string | undefined) === "image") {
+		throw new Error(
+			"view=image has been removed; use a separate PDF viewer (export Office files to PDF first)",
+		);
+	}
 	const pdfPath =
 		typeof request.path === "string" && extname(request.path).toLowerCase() === ".pdf";
 	const action =
@@ -893,43 +874,6 @@ export async function executeFiller(
 			),
 		);
 		return { text: JSON.stringify(result, null, 2), details: { ...result } };
-	}
-
-	if (input.view === "image") {
-		const output = normalizePath(input.output ?? "", cwd);
-		const destination =
-			input.output?.endsWith("/") || input.output?.endsWith(sep) ? `${output}/` : output;
-		if (signal?.aborted) throw new Error("Operation aborted");
-		const temporary = isOfficeImageRead(input)
-			? await mkdtemp(join(tmpdir(), `pi-filler-${input.format}-`))
-			: undefined;
-		let pdf = path;
-		try {
-			if (temporary) {
-				const converted = await runCommand(
-					"libreoffice",
-					[
-						`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
-						"--headless",
-						"--convert-to",
-						"pdf",
-						"--outdir",
-						temporary,
-						path,
-					],
-					{ signal, hideErrorDiagnostics: input.format === "xlsx", cwd: temporary },
-				);
-				if (converted.code !== 0) throw commandError(converted, "libreoffice");
-				pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
-			}
-			const files = await renderPdfPages(pdf, destination, range, { signal, source: path });
-			return {
-				text: `Rendered ${files.length} PDF page image${files.length === 1 ? "" : "s"}:\n${files.join("\n")}`,
-				details: { files },
-			};
-		} finally {
-			if (temporary) await rm(temporary, { recursive: true, force: true });
-		}
 	}
 
 	if (input.format === "docx" || input.format === "pptx") {
@@ -1150,7 +1094,7 @@ export async function executeFiller(
 		result.lastPage === null
 			? `[No pages returned; requested first page ${result.firstPage} exceeds total pages ${result.totalPages}.]`
 			: result.truncation.truncated
-				? `[PDF text truncated; selected pages ${result.firstPage}–${result.lastPage} are not fully shown. Reread from page ${result.continuationPage} with a smaller range; if one page still truncates, inspect its image.]`
+				? `[PDF text truncated; selected pages ${result.firstPage}–${result.lastPage} are not fully shown. Reread from page ${result.continuationPage} with a smaller range; if one page still truncates, inspect it in a separate PDF viewer.]`
 				: "";
 	return {
 		text: notice ? `${notice}${result.text ? `\n\n${result.text}` : ""}` : result.text,
@@ -1170,22 +1114,22 @@ export default function extension(pi: ExtensionAPI): void {
 		name: "filler",
 		label: "Filler",
 		description:
-			"Work directly with local DOCX, PDF, PPTX, and XLSX files. Read, search, or render; write DOCX/PPTX from Markdown; compose a DOCX cover/body, audit or patch indexed story layout, clone safe table rows and bound images; export Office files to PDF with backend evidence; annotate PDF comments; or inspect/fill/format XLSX, set formulas without evaluation, and recalculate cached values with LibreOffice (xlsx_recalculate).",
+			"Work directly with local DOCX, PDF, PPTX, and XLSX files. Read and search text; write DOCX/PPTX from Markdown; compose a DOCX cover/body, audit or patch indexed story layout, clone safe table rows and bound images; export Office files to PDF with backend evidence; annotate PDF comments; or inspect/fill/format XLSX, set formulas without evaluation, and recalculate cached values with LibreOffice (xlsx_recalculate).",
 		promptSnippet:
 			"Work directly with local DOCX, PDF, PPTX, and XLSX files using supported format/action/view combinations.",
 		promptGuidelines: [
-			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse with OCR off by default, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy; use images to inspect uncertain content.",
+			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse with OCR off by default, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy.",
 			"Use filler when a supported deterministic local DOCX, PDF, PPTX, or XLSX operation satisfies the task; choose a supported format/action/view combination and provide only that operation's fields.",
-			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, review, or image; PPTX text, formatting, or image; PDF text, comments, or image; or XLSX structure or image. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
+			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, or review; PPTX text or formatting; PDF text or comments; or XLSX structure. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
 			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported. PDF search matches LiteParse text lines, case-sensitive by default (ignore_case: true to fold case). It returns physical page excerpts and a total matching-line count for the inclusive range even when excerpts are truncated. PDF text read/search input is limited to 32 MiB; a search has a 30-second whole-search timeout with no partial result. On timeout narrow the page range or simplify the query; a smaller range cannot bypass the input size limit.",
-			"Use ocr: true only for PDF text read/search when requested for scans. English OCR is approximate and needs existing local eng.traineddata (the operator can set TESSDATA_PREFIX). Prefer a narrow page range; inspect page images when results are uncertain. OCR does not create a text layer or enable highlights on scans.",
+			"Use ocr: true only for PDF text read/search when requested for scans. English OCR is approximate and needs existing local eng.traineddata (the operator can set TESSDATA_PREFIX). Prefer a narrow page range. OCR does not create a text layer or enable highlights on scans.",
 			"For DOCX structure reads, structure_offset defaults to 0 and structure_limit to 50 (max 100); structure_part selects a story (default word/document.xml), with available names in stories; follow nextOffset. Large explicit records may omit runs/properties. Indexes are 1-based within each story part; excerpts and output are bounded. Only explicit properties and docDefaults are audited, not effective inherited appearance. For DOCX patch use docx_layout instead of patches/tracked_replace: optional part (word/document.xml by default, or word/headerN.xml/word/footerN.xml), paragraphs [{from,to?,font?,size?,clearStyle?,clearRunStyle?,clearPageBreaks?,alignment?,line?,before?,after?,left?,hanging?,underline?,keepNext?,keepLines?,pageBreakBefore?}], cloneRows [{table,row,count,content: keep|clear_text,labels?}], imageBounds {width,height}. Font size is points; spacing/indents are twips except line, in 240ths of a line (360=1.5). Rules run before clones; keepNext false ends a grouped block. clearStyle removes the paragraph style and clearRunStyle removes ordinary character styles, not inherited defaults. clearPageBreaks removes explicit page breaks, not line/column breaks. sectionReferences maps section/header/footer types to editable story parts. Row clones preserve gridSpan/widths/borders, reject vertical/legacy merges and reference-bearing rows; labels replace first-cell text. Image bounds are cm, preserve ratio and never upscale; math/text boxes and VML images are not reformatted/resized. Render to check pagination.",
 			"DOCX compose uses path (shell DOCX), output (distinct from both inputs), and docx_compose {body_path,replace_from,body_from?,expected_sha256?}; anchors are unique exact direct-body paragraph text. The shell anchor and all later body elements are replaced, keeping the cover prefix and final section/header/footer package. Donor body_from is included, or all donor body elements are used. Images, external http(s)/mailto hyperlinks, styles and ordinary numbering are remapped. Unsupported dependencies (including differing themes, fields, notes, revisions, donor VML or internal hyperlinks) fail before writing. Returns input hashes and dependency counts; dry_run validates without publication. Old ancillary template parts may remain: not a confidentiality sanitizer. Inspect/render before distribution.",
 			"For filler PDF comments, use format pdf, action patch, path (input), output (distinct file; an existing output is replaced on success), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). Use exact case-sensitive native text that occurs once in LiteParse's extraction order; whitespace can span lines. New highlights require a regular PDF up to 32 MiB and usable word boxes (no OCR). Placement is approximate, not guaranteed; inspect the output visually if placement matters. Comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns the full unpaginated list, including sensitive authors, comment text, and anchors when available. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported.",
-			"For final PDF export use format pdf, action export, path (DOCX/PPTX/XLSX), distinct output (.pdf), and no view. DOCX prefers WordCraft in strict mode: when WordCraft is used, ask if the required wordcraft_review choice is unclear, clean (no printed review markup) or markup (requests printed comments and revisions). XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice. Select export_backend explicitly only when intended: wordcraft for DOCX, gridcraft for XLSX, libreoffice for all (no wordcraft_review). LibreOffice fallback is only for a missing CLI on POSIX with no explicit backend or review request. Do not silently retry failed exports with another renderer.",
+			"For Office-to-PDF export use format pdf, action export, path (DOCX/PPTX/XLSX), distinct output (.pdf), and no view. DOCX prefers WordCraft in strict mode: when WordCraft is used, ask if the required wordcraft_review choice is unclear, clean (no printed review markup) or markup (requests printed comments and revisions). XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice. Select export_backend explicitly only when intended: wordcraft for DOCX, gridcraft for XLSX, libreoffice for all (no wordcraft_review). LibreOffice fallback is only for a missing CLI on POSIX with no explicit backend or review request. Do not silently retry failed exports with another renderer.",
 			"PDF export reports the actual backend/version, pageCount, output and warnings, not document contents or XLSX diagnostics. Page count does not guarantee content coverage or Microsoft Office fidelity. LibreOffice may print hidden content; XLSX renderers may recalculate formulas. Do not read private workbook or PDF contents into model context just to export. Review the PDF locally before sharing, including pagination, overflow and review visibility. Clean is not sanitization. Cleanup failure means private temporary files may remain.",
 			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Output must not alias any input, including references and CSV, except the primary input with overwrite_original: true. For in-place writes, use the primary input path.",
-			"For image output (view=image), use a directory (existing or ending in /; uses source stem) or PNG prefix (optional .png suffix). Success replaces matching numbered PNGs, even outside the selected range, but leaves unnumbered files alone. Use a fresh prefix to retain earlier images; no affected file may alias the source. DOCX, PPTX, and XLSX convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page select 1-based inclusive PDF pages, not original PPTX slide indices. They default to the whole PDF and may select at most 20 existing pages per call. The original or temporary PDF must fit 32 MiB; PNGs must fit 64 MiB total. LiteParse screenshots use the CropBox at 96 DPI; form appearances may be missing and PDF actions are not run. Use a separate viewer if you need the MediaBox, form fidelity, or higher resolution.",
+			"For visual inspection, use a separate local PDF viewer. Use a separate Chromium web screenshot tool only after independently verifying its availability and that the intended PDF page is fully loaded. For Office documents, explicitly export to PDF first: the output persists and may contain sensitive content. Pagination depends on the export backend and settings; PDF pages need not match Office page or slide numbers.",
 			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. Text conversion uses pandoc (or Weavon on PATH as pandoc): DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps selected CSV ordinals or exact headers to unique absolute XLSX columns. Positive decimal keys without leading zeros are ordinals, not headers; header mapping requires has_header=true and unique CSV headers. Sheet names are case-sensitive for writes and formatting patches, case-insensitive for formula patches.",
 			"When an XLSX write or patch can perform the requested deterministic transformation without inspecting CSV or cell contents, do not read those contents into model context merely to carry out the transformation. Processing stays local and results do not return cell or CSV contents.",
 			"For filler patches, provide a new output path plus DOCX patches or docx_layout, PPTX pptx_patches, or XLSX sheet, A1-style range, and xlsx_patches. PPTX text replacements target slide text paragraphs and may name a 1-based slide. dry_run: true still requires output but does not create or replace it.",
@@ -1193,7 +1137,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"Use filler XLSX patch with sheet and either xlsx_formula {cell, formula} or xlsx_formulas [{cell, formula}, ...], mutually exclusive with each other and range/xlsx_patches. Alternatively use xlsx_formula_sheets [{sheet, formulas:[{cell, formula}, ...]}, ...] without sheet/xlsx_formula/xlsx_formulas/range/xlsx_patches for one atomic multi-worksheet edit: 1–1000 total targets, unique case-insensitive resolved worksheets; returns sheets with normalized cells and per-sheet formulaCount plus total formulaCount. Batches contain 1–1000 explicit cells on one sheet, with no duplicate case-normalized addresses; every target is validated before atomic publication. Creates absent cells or replaces existing values/formulas, preserving styles. cell must be one explicit unmerged A1 address; formula must start with =, have a nonblank body, use valid XML characters without CR, and be at most 8192 UTF-16 code units. Batch results contain normalized cells and formulaCount, never values/formulas. Requires output (distinct unless overwrite_original is true); dry_run preserves output. Stores an ordinary formula without evaluating it, requests full automatic recalculation on open, and leaves other formula caches unchanged (possibly stale). Conventional xl/calcChain.xml calculation order caches are discarded with their relationship/content type (included in changedParts); nonstandard or ambiguous chains are rejected. This does not calculate dependent caches. Signed packages, shared/array/dataTable formulas, ambiguous rows/cells, and unsupported formula metadata are rejected. Formula and workbook values stay local and are not returned.",
 			"For near-final DOCX files where fidelity and preserving unrelated package parts matter, prefer tracked_replace over conversion round-trips when a supported tracked text edit is suitable; it is not a renderer or general editor and does not support untracked edits or guarantee Word fidelity. DOCX patch alternatively accepts exactly one tracked_replace {old, new, author, expected_sha256?}, not patches. Requires independently installed docxquisite on PATH and a distinct output (an existing output is replaced on success), no view or dry_run (even false). old and author must be nonempty; empty new deletes. The optional source SHA-256 is lowercase 64 hex. Restricted to one unique single-run main-story match; existing revisions and complex documents may be rejected. Processing stays local; requested text/author and toolkit diagnostics are not returned. Structural checks do not prove Word rendering. Transport/protocol failure may leave an output: inspect it before retrying; no automatic cleanup or retry.",
 			"For filler DOCX text reads/searches, track_changes defaults to accept; use reject for the pre-edit text or all for insertion/deletion spans and comments. This selects an extraction view, not native Word acceptance/rejection. PDF queries are Unicode JavaScript regular expressions by default; use literal: true for literal text. XLSX writes skip a header and preserve text by default.",
-			"For filler results, DOCX/PPTX search may be truncated; narrow its query. PDF text may be truncated; follow the in-content notice and reread from its indicated page, or inspect an image if a single page truncates. PDF search may be truncated; narrow its page range or query.",
+			"For filler results, DOCX/PPTX search may be truncated; narrow its query. PDF text may be truncated; follow the in-content notice and reread from its indicated page, or use a separate PDF viewer if a single page truncates. PDF search may be truncated; narrow its page range or query.",
 		],
 		parameters: fillerSchema,
 		async execute(_toolCallId, input, signal, _onUpdate, ctx: ExtensionContext) {

@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T15:40:22Z",
+  "confirmedAt": "2026-12-18T17:21:19Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:a7c8438883c4dc32118b4ee5604e858526ea541d571cdeb7749e98dc6b38a48e",
+      "fingerprint": "sha256:16ae88fcab3d29778a2d5a329d26a21c7fd7fc14449810148f2454fcd0f98189",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T15:32:15Z",
-        "reason": "Recorded the LiteParse image migration, Linux verification and production source-line impact."
+        "at": "2026-12-18T17:21:19Z",
+        "reason": "Recorded screenshot removal, preserved operations, verification and the 168-line production reduction."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:d80792dc0240bac3b7f789cc70774e62724f23ec03e7f60528318aa4a9ed0f52",
+      "fingerprint": "sha256:dab382a83861c80c83df0f2a9951883d18bcd82ff73f3d1ca136d2fe66844876",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:40:22Z",
-        "reason": "Documented safe image publication, directory queue keys, and converted PDF page indices."
+        "at": "2026-12-18T17:21:19Z",
+        "reason": "Documented the text-only LiteParse routes and the separate PDF viewer boundary."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:d7a05f912fb465b7fc2e0041ec48b674dde91d6c62818a84e92316c541819c71",
+      "fingerprint": "sha256:e1da20ca2226b15b46ed1de59d3cfe47d1b095501f9b524071aea8d8f45ac4dd",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:40:22Z",
-        "reason": "Synchronized numbered PNG replacement, source alias rejection, and PPTX image ranges with the tool contract."
+        "at": "2026-12-18T17:21:19Z",
+        "reason": "Updated supported calls and explained explicit Office export and independent viewing."
       }
     },
     {
@@ -62,13 +62,13 @@
         "STYLE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:50:03Z",
-        "reason": "Reviewed the simplified export contract and synthetic fixtures against existing agent guidance."
+        "at": "2026-12-18T17:21:19Z",
+        "reason": "Reviewed the removal, model contract, and synthetic fixture against existing agent guidance."
       }
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:0914a3edc870103cb0ec14088d43e83225a88ca827a09f9250beac81de4df5e8",
+      "fingerprint": "sha256:3600782ad09d8552c2f2601dff4e27b298130ccd0301286e1a5187cfacc9a67d",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:40:22Z",
-        "reason": "Recorded the image publication fixes and corrected PPTX page wording."
+        "at": "2026-12-18T17:21:19Z",
+        "reason": "Recorded the breaking removal of image views and how to migrate."
       }
     }
   ]

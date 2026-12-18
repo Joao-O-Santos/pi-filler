@@ -13,19 +13,19 @@ operation-dependent `view` fields:
 ``` text
 format: docx | pdf | pptx | xlsx
 action: read | search | write | patch | compose | export
-view: text | formatting | image | structure | review | comments
+view: text | formatting | structure | review | comments
 ```
 
-DOCX supports text, formatting, structure, review, and image reads; text
+DOCX supports text, formatting, structure, and review reads; text
 search; Markdown-to-DOCX writes; explicit story layout patches; and
-restricted cover/body composition. PPTX supports text, formatting, and
-image reads; text search; GFM-to-PPTX writes; and narrow OOXML patches.
-PDF supports text and image reads, text search, and highlight comments
-on existing text, their edits, and listing. PDF export takes a
-DOCX/PPTX/XLSX source. DOCX prefers WordCraft with an explicit review
-mode; XLSX prefers GridCraft, and PPTX uses LibreOffice. XLSX supports
-content-free structure and image reads, CSV-to-template writes,
-formatting/layout patches, and restricted explicit formula patches.
+restricted cover/body composition. PPTX supports text and formatting
+reads, text search, GFM-to-PPTX writes, and narrow OOXML patches. PDF
+supports text read/search and highlight comments on existing text, their
+edits, and listing. PDF export takes a DOCX/PPTX/XLSX source. DOCX
+prefers WordCraft with an explicit review mode; XLSX prefers GridCraft,
+and PPTX uses LibreOffice. XLSX supports content-free structure reads,
+CSV-to-template writes, formatting/layout patches, restricted explicit
+formula patches, and formula-cache recalculation.
 
 For a case-insensitive `.pdf` path, omitted `action` selects search when
 `query` is present, otherwise read; omitted `format` is inferred only
@@ -42,9 +42,8 @@ DOCX and PPTX writes take Markdown at `path` (with an optional
 format-specific reference document), and XLSX write takes the workbook
 template at `path` plus values from `source_csv`. Other operations use
 `path` as the input document. Relative paths resolve from Pi's working
-directory; a leading `@` is removed before resolution. Image `output` is
-a directory (existing or ending in `/`) or PNG prefix. It creates
-numbered PNG files and returns paths, not inline images.
+directory; a leading `@` is removed before resolution. PDF export
+requires a distinct `.pdf` output, which persists after the call.
 
 The schema labels page fields as 1-based and inclusive, and XLSX cells
 and ranges as A1 notation. `start_cell` supplies the write row and the
@@ -88,10 +87,9 @@ normalizes errors and missing-executable messages.
 
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
-that name). PDF text, search, highlight anchoring, and page screenshots
-use LiteParse in a Node child. Integration tests also use LiteParse to
-check rendered PDF text. LibreOffice handles Office-to-PDF conversion
-for image reads, PPTX PDF export, selected or eligible fallback
+that name). PDF text, search, and highlight anchoring use LiteParse in a
+Node child. Integration tests also use LiteParse to check exported PDF
+text. LibreOffice handles PPTX PDF export, selected or eligible fallback
 DOCX/XLSX PDF export, and XLSX recalculation. Each LibreOffice
 conversion passes a separate temporary `UserInstallation` file URL,
 preventing reuse of a live user profile or another conversion's profile.
@@ -107,20 +105,21 @@ limited to 100,000 pages. Details report original pagination, total page
 count, selected first and actual last page (null for an empty
 selection), and output truncation. The last page describes selection,
 not visible coverage. Truncated content includes a notice and a page to
-reread (possibly partially shown); a single oversized page requires
-image inspection. Past-end selections explicitly report no pages. The
-helper runs `node` from PATH, including when Pi is a standalone binary.
-A parser import failure has a distinct path-free optional-addon recovery
-message. LiteParse currently distributes native addons for macOS and
-Windows x64/arm64, Linux glibc x64/arm64, and Linux musl x64; other
-platforms may not work. Extracted text over 32 MiB fails rather than
-silently dropping pages; select a smaller range. Each Node subprocess
-opens inputs nonblocking where supported, rejects nonregular files, and
-reads regular PDFs up to 32 MiB, has a 10 MiB output cap and a 30-second
-timeout. Errors suppress source paths and parser diagnostics.
-Cancellation terminates the direct child. Extraction is lossy and is not
-a sandbox or a guarantee of content coverage. Concurrent source changes
-are not locked; a changed page count across batches fails.
+reread (possibly partially shown); a single oversized page can be
+inspected in a separate viewer. Past-end selections explicitly report no
+pages. The helper runs `node` from PATH, including when Pi is a
+standalone binary. A parser import failure has a distinct path-free
+optional-addon recovery message. LiteParse currently distributes native
+addons for macOS and Windows x64/arm64, Linux glibc x64/arm64, and Linux
+musl x64; other platforms may not work. Extracted text over 32 MiB fails
+rather than silently dropping pages; select a smaller range. Each Node
+subprocess opens inputs nonblocking where supported, rejects nonregular
+files, and reads regular PDFs up to 32 MiB, has a 10 MiB output cap and
+a 30-second timeout. Errors suppress source paths and parser
+diagnostics. Cancellation terminates the direct child. Extraction is
+lossy and is not a sandbox or a guarantee of content coverage.
+Concurrent source changes are not locked; a changed page count across
+batches fails.
 
 Search reads the PDF once and performs 100-page extraction batches and
 line matching inside one local Node child. It validates physical page
@@ -205,34 +204,16 @@ viewers may regenerate a default appearance. Popup containers and form
 widgets are not comments for this interface. Replies are listed and
 editable as ordinary annotations, but cannot be created or deleted.
 
-Image reads run the same LiteParse helper for original PDFs and PDFs
-converted by LibreOffice. It counts pages without extracting content,
-then screenshots the selected physical pages with OCR and form rendering
-disabled, so no PDF document actions are run. Results use the CropBox,
-respect rotation, and target 96 DPI, down from 150 DPI. Form appearances
-can be missing. Screenshots are for inspection, not proof of print or
-viewer fidelity; Chromium or another viewer is separate, not a fallback.
+### Visual inspection boundary
 
-The original or temporary PDF must be a regular file up to 32 MiB.
-Selection defaults to the whole PDF: page numbers are 1-based,
-inclusive, and bounded to 100,000. The end is clipped to the page count;
-a start beyond the last page fails. Each call accepts up to 20 selected
-pages and 64 MiB total PNG bytes; the PNG budget bounds staged output,
-not native render memory. The child has a 30-second timeout, supports
-cancellation, and suppresses parser diagnostics. No image bytes travel
-through the subprocess pipe.
-
-The child writes into a private staging directory cleaned on all exits.
-The parent builds complete filenames inside the output directory and
-reports `prefix-N.png` paths in physical PDF page order. After a
-successful render it queues publication by the real output directory, so
-equivalent directory and prefix spellings serialize. Before any
-replacement or removal it checks cancellation and rejects affected paths
-that alias the original source or temporary PDF. This is not a lock
-against external path changes. Cleanup covers only numbered matches
-(including padded names and pages outside the range), not an unnumbered
-`prefix.png`. Use a fresh prefix to retain earlier renders. Publication
-is per-file, not atomic across the whole set.
+Pi-filler does not render page images or integrate with a browser.
+Legacy `view=image` requests are rejected. Visual inspection is done in
+a separate local PDF viewer. Any Chromium web screenshot tool is
+independent; verify that it is available and that the intended PDF page
+is fully loaded before relying on it. Office visual inspection requires
+explicit PDF export. The exported PDF persists and may expose sensitive
+content. Its backend and settings determine pagination and visibility,
+which can differ from the original application.
 
 ## XLSX
 
@@ -333,12 +314,6 @@ row, cell or relationship structures, and other unsupported structures.
 Its checks apply across the workbook, including all worksheets resolved
 through workbook relationships regardless of filename suffix.
 
-XLSX image reads convert workbook print pages to a temporary PDF through
-LibreOffice, then use the common PDF renderer to create numbered PNG
-files. They do not select a sheet; `first_page` and `last_page` may
-select resulting print pages. The temporary PDF is removed and is not an
-exported artifact.
-
 Formula batches remove every target cache and validate every resulting
 formula and cache removal in memory and in the temporary package before
 one atomic publication after one source load. Only the selected
@@ -355,7 +330,7 @@ successful validation. Queue setup failures report a path-free error.
 Dry runs parse all local inputs but return only structural operation
 metadata.
 
-## PPTX conversion and rendering
+## PPTX text conversion
 
 Pandoc converts PPTX to GFM Markdown for reads and searches. GFM
 Markdown converts to PPTX for writes; an optional reference PPTX
@@ -363,12 +338,9 @@ supplies the presentation template. PPTX extraction is semantic and
 lossy rather than a round-trip representation of slide layout,
 animation, themes, or every object.
 
-PPTX image reads convert the presentation to PDF through LibreOffice,
-then use the common PDF renderer to create numbered PNG page images.
-Ranges are 1-based and inclusive in the converted PDF, where page
-numbers can differ from original slide indices if hidden slides are
-omitted. Final PPTX PDF export also uses LibreOffice; Pandoc/Weavon
-semantic conversion does not render slides. There is no DeckCraft route.
+PPTX PDF export uses LibreOffice; PDF page numbers can differ from slide
+indices if hidden slides are omitted. Pandoc/Weavon semantic conversion
+does not render slides. There is no DeckCraft route.
 
 ## PPTX OOXML
 
@@ -487,7 +459,7 @@ use only synthetic preservation and safety fixtures; private documents,
 their contents and identifying paths must never be added to the
 repository.
 
-## Final PDF export
+## PDF export
 
 Only `format=pdf, action=export` accepts `export_backend`. DOCX uses the
 headless `wordcraft-cli` by default, or when `wordcraft` is explicitly
@@ -500,14 +472,14 @@ Clean is not sanitization; inspect before sharing. Explicit
 prevents automatic LibreOffice fallback.
 
 XLSX defaults to `gridcraft-cli`; explicit `libreoffice` bypasses
-GridCraft. PPTX PDF export, Office image reads and XLSX recalculation
-use LibreOffice. `office-export.ts` calls `--version` before staging to
-identify the actual renderer. Only a missing executable on POSIX can
-trigger fallback, and only without an explicit renderer or DOCX review
-request. A `PATH` lookup in the same working directory distinguishes a
-missing CLI from a present script with a missing interpreter. Failed
-probes after launch and conversion failures do not switch renderers.
-XLSX results report `backendSelection`: `default`, `explicit`, or
+GridCraft. PPTX PDF export and XLSX recalculation use LibreOffice.
+`office-export.ts` calls `--version` before staging to identify the
+actual renderer. Only a missing executable on POSIX can trigger
+fallback, and only without an explicit renderer or DOCX review request.
+A `PATH` lookup in the same working directory distinguishes a missing
+CLI from a present script with a missing interpreter. Failed probes
+after launch and conversion failures do not switch renderers. XLSX
+results report `backendSelection`: `default`, `explicit`, or
 `missing-gridcraft`. DOCX has no separate fallback marker.
 
 All backends copy the source to a private staging directory under a

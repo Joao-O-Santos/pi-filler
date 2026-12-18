@@ -128,7 +128,6 @@ test("revision-view schema is explicit and restricted to DOCX text reads/searche
 	assert.deepEqual(schema.enum, ["accept", "reject", "all"]);
 	for (const input of [
 		{ format: "docx", action: "read", view: "formatting" },
-		{ format: "docx", action: "read", view: "image", output: "render" },
 		{ format: "docx", action: "write", output: "out.docx" },
 		{ format: "pptx", action: "read", view: "text" },
 		{ format: "pdf", action: "read", view: "text" },

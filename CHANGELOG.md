@@ -16,18 +16,10 @@
   Reject disjoint print areas, which GridCraft can silently truncate.
   Export validates the PDF, not the print coverage, and reports the
   actual renderer without workbook contents or diagnostics. PPTX PDF
-  export, Office image reads, and XLSX recalculation remain on
-  LibreOffice.
+  export and XLSX recalculation remain on LibreOffice.
 
 ### Changed
 
-- PDF and Office page images use LiteParse screenshots instead of
-  `pdftocairo`. They use CropBox framing at 96 DPI, may omit form
-  appearances, and do not run PDF actions. Office images still convert
-  through LibreOffice. PNG names use unpadded physical page numbers.
-  Image reads now require a PDF within 32 MiB and limit each call to 20
-  selected pages and 64 MiB total PNG output; narrow the range as
-  needed.
 - PDF search now uses LiteParse's extracted text and no longer requires
   pdfgrep. Patterns use Unicode JavaScript regex syntax; use
   `literal: true` for exact strings. Counts cover every matching line in
@@ -40,12 +32,14 @@
   XLSX print-area check instead of ZIP repacking and print-plan
   validation. Preserve atomic publication and report cleanup failures.
 
-### Fixed
+### Removed
 
-- Image publication rejects output or stale PNGs that alias the input,
-  confines filenames to the output directory, and serializes equivalent
-  destinations. Cleanup leaves unnumbered PNGs alone. PPTX image ranges
-  and results refer to converted PDF pages rather than slide indices.
+- Breaking: `view=image` and page PNG output are gone for PDF and
+  Office. PDF reads still default to LiteParse text. For visual
+  inspection, use a separate local PDF viewer; explicitly export Office
+  files to a distinct `.pdf` first. The export persists, may contain
+  sensitive content, and uses backend-dependent pagination. A separate
+  Chromium web screenshot tool is not provided by pi-filler.
 
 ## 0.7.0 --- 2026-12-10
 

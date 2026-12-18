@@ -9,34 +9,33 @@ office suite.
 ## Intended use
 
 The extension supports manuscript and journal-submission work: text
-extraction, page-aware PDF search, selective PDF rendering, DOCX
+extraction, page-aware PDF search, explicit Office-to-PDF export, DOCX
 generation, formatting inspection, narrow Word-format patches, and
 privacy-preserving spreadsheet template filling and formatting.
 
 ## Scope
 
 Pandoc or Weavon (available as `pandoc`) handles semantic DOCX and PPTX
-conversion. LiteParse handles PDF text, search, and static page
-screenshots with physical page numbers, plus approximate highlighting of
-native PDF text. Targeted Word and presentation patches operate on OOXML
-inside their packages. XLSX operations parse workbook OOXML and CSV data
-locally, mutate only needed package parts, and return structural
-metadata rather than spreadsheet contents.
+conversion. LiteParse handles PDF text, search, and optional OCR with
+physical page numbers, plus approximate highlighting of native PDF text.
+Targeted Word and presentation patches operate on OOXML inside their
+packages. XLSX operations parse workbook OOXML and CSV data locally,
+mutate only needed package parts, and return structural metadata rather
+than spreadsheet contents.
 
-LibreOffice converts Office files to temporary PDFs for LiteParse
-screenshots and provides final PPTX PDF export. Final XLSX PDF export
-prefers GridCraft and refuses disjoint print areas. Final DOCX PDF
-export prefers strict WordCraft with an explicit review-visibility
-choice. Both allow LibreOffice fallback on POSIX only for a missing CLI,
-never for a failed render or an explicit backend or review request.
-Final export identifies the actual renderer but does not establish
-Microsoft Office fidelity or content coverage. Docxquisite remains a
-narrow tracked-edit tool, not a conversion backend. Template-oriented
-DOCX operations include restricted cover/body composition, indexed
-explicit story formatting, row cloning, and image bounding. PDF comments
-add highlight annotations to existing text, and can list and edit text
-on supported existing annotations. General PDF writing, deleting
-comments, forms, and other PDF patching are outside the current scope.
+LibreOffice provides PPTX PDF export. XLSX PDF export prefers GridCraft
+and refuses disjoint print areas. DOCX PDF export prefers strict
+WordCraft with an explicit review-visibility choice. Both allow
+LibreOffice fallback on POSIX only for a missing CLI, never for a failed
+render or an explicit backend or review request. Final export identifies
+the actual renderer but does not establish Microsoft Office fidelity or
+content coverage. Docxquisite remains a narrow tracked-edit tool, not a
+conversion backend. Template-oriented DOCX operations include restricted
+cover/body composition, indexed explicit story formatting, row cloning,
+and image bounding. PDF comments add highlight annotations to existing
+text, and can list and edit text on supported existing annotations.
+General PDF writing, deleting comments, forms, and other PDF patching
+are outside the current scope.
 
 ## Constraints
 
@@ -58,10 +57,7 @@ The current pre-1.0 source implements:
 - isolated per-conversion LibreOffice profiles, cleaned on all exits;
 - LiteParse PDF text reads with all-page batching, explicit physical
   page boundaries and original pagination, bounded page-aware LiteParse
-  search with total matching-line counts, and bounded 96 DPI CropBox
-  screenshots of PDF or Office-converted pages. Form appearances may be
-  missing and PDF actions are not run; use a separate viewer when
-  fidelity matters;
+  search with total matching-line counts;
 - opt-in approximate English OCR for PDF text reads and search, using
   existing Tesseract language data and temporary HOME/cache isolation;
   highlights still use native text only;
@@ -98,9 +94,9 @@ The current pre-1.0 source implements:
   primitive automatic typing, formula and merged-range protection,
   narrow style/layout patches, restricted single-cell and atomic
   explicit single- and multi-worksheet batch formula patches, and
-  optional image rendering through LibreOffice;
-- Pandoc-based PPTX text extraction, GFM generation, slide rendering,
-  and narrow transactional OOXML patches;
+  LibreOffice formula-cache recalculation;
+- Pandoc-based PPTX text extraction, GFM generation, and narrow
+  transactional OOXML patches;
 - package-owned prompt guidance that keeps deterministic XLSX processing
   local when the model does not need spreadsheet contents.
 
@@ -239,11 +235,12 @@ Prefer an eventual PdfCraft migration for PDF mutation rather than
 retaining pdf-lib or making strict matching the long-term design; its
 capabilities and preservation behavior still need evaluation. Current
 PDF comment matching and safety limits remain in force until replaced.
-LiteParse replaces Poppler for page images, accepting CropBox framing,
-possible missing form appearances, and lower resolution. Office image
-reads still use LibreOffice for pagination, not a unified Office text
-view. Weavon reflows documents; its role in the common viewing pipeline
-remains undecided. See PLAN.md for remaining work.
+Pi-filler does not take screenshots. For visual inspection, use a
+separate local PDF viewer. Office files require explicit PDF export
+first. The resulting PDFs persist and may contain sensitive content;
+pagination and visibility depend on the backend and settings. There is
+no bundled Chromium tool or viewer-readiness check. See PLAN.md for
+remaining work.
 
 Keep package-specific usage guidance with `pi-filler` itself. The
 registered tool schema, `promptSnippet`, and `promptGuidelines` are the
@@ -263,9 +260,9 @@ interpretation only when the task actually requires semantic inspection.
 - Model-facing descriptions make valid calls and safe follow-up calls
   possible without inventing unsupported operations or output semantics.
 - Regression coverage protects the key schema and prompt commitments,
-  including PPTX conversion, targeted OOXML patches, rendering, and
-  content-free XLSX mapping, layout inspection, and rendering;
-  project-wide line and function coverage remain above 90%.
+  including Office PDF export, targeted OOXML patches, and content-free
+  XLSX mapping and layout inspection; project-wide line and function
+  coverage remain above 90%.
 - Durable state, generated site files, and synchronization fingerprints
   reflect the accepted documentation; verification passes.
 
@@ -352,16 +349,14 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
-LiteParse screenshots passed `make verify` with the real local
-`docxquisite` launcher (304 passed, none skipped in each run, 97.88%
-line and 97.05% function coverage); `make site` passed. Synthetic tests
-check real PNGs, physical ranges, rotation, CropBox clipping, omitted
-AcroForm appearances, cancellation after staging, and actual DOCX, PPTX,
-and XLSX conversion through LibreOffice. This verifies the tested Linux
-x64 glibc path, not general viewer fidelity or other platforms. The
-migration removes the production Poppler dependency and adds 30
-production source lines (7,849 to 7,879 nonblank, non-comment-only lines
-under `src/`).
+Page image removal passed `make verify` with a temporary local
+`docxquisite` launcher (290 passed, none skipped in each run, 97.93%
+line and 97.00% function coverage) and `make site`. The tests cover
+legacy image-view rejection and exercise OCR from a static synthetic
+raster. A separate local smoke test generated a synthetic PPTX, exported
+it with LibreOffice, and read the PDF with LiteParse. No browser or
+visual fidelity was verified. The change removes 168 production source
+lines (7,886 to 7,718 nonblank, non-comment-only lines under `src/`).
 
 Optional PDF OCR passed `make verify` with the local `docxquisite`
 launcher and `make site`. A synthetic raster PDF exercised English

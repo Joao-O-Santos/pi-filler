@@ -23,7 +23,6 @@ import { executeFiller } from "../src/index.js";
 import { extractLiteParse } from "../src/liteparse.js";
 import type { OfficePackage } from "../src/ooxml.js";
 import { writeDocx } from "../src/pandoc.js";
-import { renderPdfPages } from "../src/pdf.js";
 import { runCommand } from "../src/process.js";
 import { directory, enc, p, packageAt } from "./docx-edit-fixture.js";
 
@@ -220,8 +219,6 @@ test("synthetic styled shell composes, retains package assets and renders to PDF
 	assert.match(pages[0].text, /Row F/);
 	assert.match(pages[1].text, /Final detail/);
 	assert.match(pages[1].text, /Sample header/);
-	const images = await renderPdfPages(pdf, join(dir, "rendered"), { firstPage: 1, lastPage: 2 });
-	assert.equal(images.length, 2);
 	assert.equal(hash(await readFile(shell)), shellHash);
 	assert.equal(hash(await readFile(donor)), donorHash);
 });

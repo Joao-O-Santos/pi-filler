@@ -141,9 +141,6 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.path?.description), /Markdown source.*PPTX/);
 	assert.match(String(properties.path?.description), /regular PDF at most 32 MiB/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /30-second whole-search timeout.*smaller range cannot bypass the input size limit/.test(guideline)));
-	assert.match(String(properties.output?.description), /output directory.*PNG prefix.*prefix-N\.png/);
-	assert.match(String(properties.view?.description), /LiteParse.*96 DPI.*CropBox.*form appearances may be missing.*actions are not run/i);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /20 existing pages.*64 MiB.*CropBox.*MediaBox/.test(guideline)));
 	assert.match(String(properties.query?.description), /PPTX/);
 	assert.match(String(properties.pptx_patches?.description), /targeted text/);
 	assert.match(String(properties.reference_pptx?.description), /Reference PPTX/);
@@ -151,20 +148,14 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.range?.description), /A1 notation/);
 	assert.match(String(properties.column_map?.description), /ordinals.*headers/);
 	assert.match(String(properties.first_page?.description), /1-based inclusive/);
-	assert.match(String(properties.first_page?.description), /DOCX\/PPTX\/XLSX image read/);
-	assert.match(String(properties.last_page?.description), /all remaining pages.*100000.*20 selected pages/);
+	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /OCR off by default.*physical pages.*original pagination/.test(guideline)));
 	assert.equal(properties.ocr?.type, "boolean");
 	assert.equal(properties.ocr?.default, false);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /ocr: true only for PDF text read\/search.*English OCR is approximate.*eng\.traineddata/.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /reread from its indicated page.*single page truncates/.test(guideline)));
 	assert.match(String(properties.dry_run?.description), /output remains required/);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX structure or image/.test(guideline)));
-	assert.ok(
-		registered?.promptGuidelines?.some(
-			(guideline) => /XLSX images render workbook print pages.*first_page.*last_page/.test(guideline),
-		),
-	);
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /PDF text or comments; or XLSX structure\./.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /column_map.*ordinals.*headers/.test(guideline)));
 	assert.ok(
 		registered?.promptGuidelines?.some((guideline) =>
@@ -283,7 +274,7 @@ test("defaults PDF reads and searches without changing explicit routing", async 
 	await assert.rejects(executeFiller({ path: "fixture.pdf", query: "" }, directory), /search requires query/);
 	await assert.rejects(executeFiller({ path: "fixture.pdf", literal: true }, directory), /does not accept literal/);
 	await assert.rejects(executeFiller({ path: "fixture.pdf", action: "read", query: "Needle" }, directory), /does not accept query/);
-	await assert.rejects(executeFiller({ path: "fixture.pdf", query: "Needle", view: "image" }, directory), /search requires/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", query: "Needle", view: "comments" }, directory), /search requires/);
 	await assert.rejects(executeFiller({ path: "fixture.pdf", first_page: 3, last_page: 2 }, directory), /first_page cannot/);
 });
 
@@ -488,7 +479,7 @@ test("rejects invalid packages and unsupported combinations", async () => {
 	);
 	await assert.rejects(
 		() => executeFiller({ format: "pdf", action: "read", path: pdf, view: "formatting" }, directory),
-		/PDF read requires view=text, view=image, or view=comments/,
+		/PDF read requires view=text or view=comments/,
 	);
 });
 

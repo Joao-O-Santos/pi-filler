@@ -19,7 +19,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
 import { extractLiteParse, searchLiteParse } from "../src/liteparse.js";
-import { renderPdfPages } from "../src/pdf.js";
 
 function setTestEnv(t: TestContext, env: Record<string, string>) {
 	for (const [key, value] of Object.entries(env)) {
@@ -258,22 +257,10 @@ test("native dependency failure is actionable and suppresses diagnostics", async
 test("PDF OCR is opt-in and uses existing English data for raster read and search", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "liteparse-ocr-test-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	const source = await PDFDocument.create();
-	const font = await source.embedFont(StandardFonts.Helvetica);
-	const page = source.addPage([612, 300]);
-	for (const [i, line] of [
-		"Synthetic Orchard",
-		"English scan test",
-		"Black text on white",
-	].entries()) {
-		page.drawText(line, { font, size: 32, x: 72, y: 200 - i * 44 });
-	}
-	const seed = join(dir, "seed.pdf");
-	await writeFile(seed, await source.save());
-	const [raster] = await renderPdfPages(seed, join(dir, "raster"));
+	const raster = await readFile(new URL("./fixtures/synthetic-scan.png", import.meta.url));
 	const pdf = await PDFDocument.create();
 	pdf.addPage();
-	pdf.addPage([612, 300]).drawImage(await pdf.embedPng(await readFile(raster)), {
+	pdf.addPage([612, 300]).drawImage(await pdf.embedPng(raster), {
 		x: 0,
 		y: 0,
 		width: 612,
@@ -379,11 +366,7 @@ setInterval(() => {}, 1000);
 	assert.deepEqual(await readdir(temp), []);
 });
 
-test("OCR is rejected on PDF image, comment, and Office reads", async () => {
-	await assert.rejects(
-		executeFiller({ path: "scan.pdf", view: "image", output: "out", ocr: false }, "."),
-		/does not accept ocr/,
-	);
+test("OCR is rejected on PDF comment and Office reads", async () => {
 	await assert.rejects(
 		executeFiller({ path: "scan.pdf", view: "comments", ocr: true }, "."),
 		/does not accept ocr/,

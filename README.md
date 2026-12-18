@@ -47,7 +47,7 @@ The extension exposes one `filler` tool:
 ``` text
 format: docx | pdf | pptx | xlsx
 action: read | search | write | patch | compose | export
-view: text | formatting | image | structure | review | comments
+view: text | formatting | structure | review | comments
 ```
 
 For an ordinary PDF text read use `filler({ path: "paper.pdf" })`; add
@@ -67,24 +67,20 @@ combination and supply only its relevant fields:
 | DOCX | `read` | `formatting` | none |
 | DOCX | `read` | `structure` | optional `structure_part`, `structure_offset`, `structure_limit` |
 | DOCX | `read` | `review` | optional `review_offset`, `review_limit` |
-| DOCX | `read` | `image` | `output`; optional `first_page`, `last_page` |
 | DOCX | `search` | `text` or omitted | `query`; optional `ignore_case`, `track_changes` |
 | DOCX | `write` | omitted | Markdown `path`, `output`; optional `reference_docx` |
 | DOCX | `patch` | omitted | `output` and exactly one of `patches`, `docx_layout`, `tracked_replace`; optional `dry_run` except with `tracked_replace` |
 | DOCX | `compose` | omitted | shell `path`, distinct `output`, `docx_compose`; optional `dry_run` |
 | PPTX | `read` | `text` or `formatting` | none |
-| PPTX | `read` | `image` | `output`; optional `first_page`, `last_page` select converted PDF pages, not slide indices |
 | PPTX | `search` | `text` or omitted | `query`; optional `ignore_case` |
 | PPTX | `write` | omitted | Markdown `path`, `output`; optional `reference_pptx` |
 | PPTX | `patch` | omitted | `output`, `pptx_patches`; optional `dry_run` |
 | PDF | `read` | `text` or omitted | optional `first_page`, `last_page`, `ocr` |
-| PDF | `read` | `image` | `output`; optional `first_page`, `last_page` |
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case`, `ocr` |
 | PDF | `read` | `comments` | none |
 | PDF | `patch` | omitted | distinct `output` and `pdf_comments` (approximate native-text highlights) and/or `pdf_comment_edits`; optional `dry_run` |
 | PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; XLSX defaults to `gridcraft` (no disjoint print areas); PPTX uses `libreoffice` |
 | XLSX | `read` | `structure` | none |
-| XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
 | XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
 | XLSX | `patch` | omitted | `output` and either `sheet` with A1 `range`/`xlsx_patches`, `sheet` with `xlsx_formula` / `xlsx_formulas`, `xlsx_formula_sheets` without `sheet`, or `xlsx_recalculate: true` alone; optional `dry_run`, `overwrite_original` |
 
@@ -97,20 +93,12 @@ Paths resolve relative to Pi's current working directory; absolute paths
 and Pi-style paths prefixed with `@` are also accepted. Output must not
 alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
 patches and XLSX writes can replace their primary input with
-`overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot. For
-image reads, `output` is a directory (existing or ending in `/`) or a
-PNG prefix. Results list files named `prefix-N.png` (physical PDF page
-N, without zero-padding), not inline images. In a directory the source
-stem becomes the prefix; a suffix `.png` on an explicit prefix is
-optional. Success replaces matching numbered PNGs, including old padded
-names and pages outside the selected range. Unnumbered files are not
-cleaned up. An affected file must not alias the source, including via
-symlink or hard link. Use a fresh prefix to retain earlier renders.
+`overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot.
 
-`first_page` and `last_page` select 1-based inclusive pages. Both must
-be positive, and `first_page` cannot exceed `last_page`. Use
-`start_cell` like `A2` and `range` like `A2:D10`; a range may also be
-one cell.
+`first_page` and `last_page` select 1-based inclusive physical pages for
+PDF text reads and search. Both must be positive, and `first_page`
+cannot exceed `last_page`. Use `start_cell` like `A2` and `range` like
+`A2:D10`; a range may also be one cell.
 
 XLSX writes skip the first CSV record by default and preserve fields as
 text by default. `dry_run: true` still requires `output`, but it does
@@ -153,19 +141,19 @@ inputs.
   `lastPage` (null if beyond the end), plus byte truncation metadata. A
   truncated result says so in the text and gives a continuation page to
   reread; `lastPage` describes the selection, not visible coverage. If
-  one page still truncates, inspect its image. A past-end selection
-  explicitly reports that no pages were returned. Page numbers are
-  physical, not printed labels. PDF text, search, and image reads
-  require `node` on PATH and LiteParse's optional native addon. Current
-  upstream distributes addons for macOS and Windows x64/arm64, Linux
-  glibc x64/arm64, and Linux musl x64; other platforms may not work.
-  Reinstall optional dependencies on the target platform if the addon is
-  missing. Selection is bounded to 100,000 pages and extracted text to
-  32 MiB; narrower ranges can recover from the latter limit. Input PDFs
-  are limited to 32 MiB regardless of page selection; use a smaller PDF
-  file for that limit. Individual batches of 100 pages have a 30-second
+  one page still truncates, use a separate PDF viewer. A past-end
+  selection explicitly reports that no pages were returned. Page numbers
+  are physical, not printed labels. PDF text reads and search require
+  `node` on PATH and LiteParse's optional native addon. Current upstream
+  distributes addons for macOS and Windows x64/arm64, Linux glibc
+  x64/arm64, and Linux musl x64; other platforms may not work. Reinstall
+  optional dependencies on the target platform if the addon is missing.
+  Selection is bounded to 100,000 pages and extracted text to 32 MiB;
+  narrower ranges can recover from the latter limit. Input PDFs are
+  limited to 32 MiB regardless of page selection; use a smaller PDF file
+  for that limit. Individual batches of 100 pages have a 30-second
   timeout and 10 MiB subprocess output limit. Extraction is lossy and
-  may omit non-text content; inspect images when uncertain.
+  may omit non-text content.
 - Search matches individual lines of LiteParse's extracted PDF text. It
   scans all physical pages by default; `first_page` and `last_page`
   select an inclusive range (maximum 100,000). `query` is a Unicode
@@ -225,24 +213,22 @@ inputs.
   FreeText edits discard `/AP` to avoid stale visible text; viewers may
   regenerate a default appearance.
 
-### Page images (PDF and Office)
+### Visual inspection
 
-LiteParse screenshots render the PDF CropBox, not the full MediaBox, at
-96 DPI rather than the previous 150 DPI. AcroForm appearances may be
-missing; form rendering is disabled and PDF actions are not run. Use a
-separate viewer when you need the full MediaBox, form fidelity, or
-higher resolution; there is no automatic browser fallback. Office image
-reads use the same path after LibreOffice converts the source to a
-temporary PDF. XLSX images show workbook print pages, not an arbitrary
-worksheet selection.
+`view=image` has been removed. Pi-filler does not take screenshots,
+return page images, or launch a browser. Use a separate local PDF
+viewer. An agent can use a separate Chromium web screenshot tool only if
+it independently verifies that the tool is available and the intended
+PDF page is fully loaded. Keep sensitive documents local and treat any
+screenshots as sensitive too.
 
-The 1-based inclusive range defaults to the whole PDF (page numbers up
-to 100,000). `last_page` past the end is clipped; `first_page` past the
-end fails. Each call accepts up to 20 existing pages and 64 MiB total
-PNG output. The original or temporary PDF must fit 32 MiB, regardless of
-the range. Rendering is cancellable with a 30-second LiteParse timeout.
-Failed or cancelled renders before publication preserve earlier images.
-Publication replaces files individually, not as one atomic set.
+For DOCX, PPTX, or XLSX, explicitly [export to PDF](#pdf-export) first
+with a distinct `.pdf` output, then open that PDF. The export persists
+and may contain sensitive content, including review markup or workbook
+print data. Protect it as you would the input. Backend and print
+settings can change pagination and visibility. PDF page numbers need not
+match Office page or slide numbers; XLSX pages are printable output, not
+a sheet selection.
 
 ## DOCX operations
 
@@ -250,8 +236,6 @@ Publication replaces files individually, not as one atomic set.
   defaults to `accept`; choose `reject` for pre-edit text or `all` for
   insertion/deletion spans and comments. This selects an extraction
   view; it does not perform native Word acceptance or rejection.
-- Image reads convert DOCX through LibreOffice and then render the
-  resulting PDF pages.
 - Writes convert Pandoc Markdown into a validated DOCX, including
   supported native review spans and anchored comments. Smart typography
   is disabled, preserving literal quotes and dashes. An optional
@@ -458,7 +442,7 @@ package parts can remain. Review those before distributing confidential
 templates. Inspect a rendered copy; structure alone cannot establish
 pagination or Microsoft Word equivalence.
 
-### Final PDF export
+### PDF export
 
 ``` json
 {"format":"pdf", "action":"export",
@@ -505,8 +489,7 @@ explicitly choose LibreOffice and inspect all pages. LibreOffice may
 print hidden sheets with print areas, and either backend may recalculate
 formulas or disclose hidden information indirectly. Review the PDF
 locally before sharing; do not read private workbook or PDF contents
-into model context just to export. Office image reads and XLSX
-recalculation still use LibreOffice.
+into model context just to export. XLSX recalculation uses LibreOffice.
 
 Export copies the source into a private temporary directory under a
 neutral name. LibreOffice uses an isolated profile. The PDF must load
@@ -524,9 +507,9 @@ executables; staging is not sandboxing.
 
 There is no `dry_run`, page selection, or in-place export. No backend
 guarantees Microsoft Office fidelity or detects orphaned blocks or
-overflow. Use PDF image reads separately for visual inspection. Use
-Pandoc (or Weavon as `pandoc`) for semantic text conversion and
-generation, and docxquisite only for the supported narrow tracked edit.
+overflow. Use a separate PDF viewer for visual inspection. Use Pandoc
+(or Weavon as `pandoc`) for semantic text conversion and generation, and
+docxquisite only for the supported narrow tracked edit.
 
 ## XLSX operations and privacy
 
@@ -543,9 +526,6 @@ are capped and report whether they were truncated; this metadata can
 reveal limited layout and occupancy information.
 
 - `read` with `view: "structure"` reports workbook and worksheet shape.
-- `read` with `view: "image"` renders workbook print pages through
-  LibreOffice to numbered PNG files; it does not select a sheet.
-  `first_page` and `last_page` select resulting print pages.
 - `write` fills an existing workbook template from CSV.
 - `patch` changes formatting or layout while preserving cell contents,
   or sets explicit ordinary formulas atomically.
@@ -704,19 +684,16 @@ data validation, conditional formatting, or external data.
   presentation objects.
 
 Slide dimensions use EMUs (English Metric Units); 914,400 EMUs equal one
-inch. PPTX image reads convert slides through LibreOffice to PDF and
-render numbered PNG files. `first_page` and `last_page` select pages of
-the converted PDF, which can differ from original slide indices when
-LibreOffice omits hidden slides.
+inch. For visual inspection, explicitly export to PDF with LibreOffice;
+PDF page numbers may differ from slide indices if hidden slides are
+omitted.
 
 ## Output and mutation behavior
 
 DOCX, PPTX, and XLSX writes and ordinary patches stage files in a
 private sibling directory, validate them, and publish by atomic rename
 with owner-only file permissions on POSIX. Tracked replacement instead
-uses the separate toolkit's publication mechanism described above. PDF
-and office image rendering similarly protects prior output until the new
-render succeeds.
+uses the separate toolkit's publication mechanism described above.
 
 An existing distinct output is replaced when an operation publishes.
 DOCX, PPTX, and XLSX write and patch outputs must differ from all inputs
@@ -736,8 +713,8 @@ Required for the corresponding operations:
 - `pandoc` (or Weavon available under that name) for DOCX/PPTX text
   conversion, search, and generation;
 - `libreoffice` for PPTX PDF export, DOCX/XLSX PDF export when selected
-  or eligible for fallback, Office image reads, and XLSX recalculation
-  (isolated temporary profiles);
+  or eligible for fallback, and XLSX recalculation (isolated temporary
+  profiles);
 - [WordCraft](https://github.com/storytold/wordcraft)'s `wordcraft-cli`
   for preferred or explicitly selected DOCX PDF export (not the desktop
   app); pi-filler does not install or download it;
@@ -745,7 +722,7 @@ Required for the corresponding operations:
   for preferred or explicitly selected XLSX PDF export; pi-filler does
   not install or download it;
 - Node.js on `PATH` and the LiteParse native addon for PDF text reads,
-  search, new highlight comments, and PDF or Office page screenshots;
+  search, and new highlight comments;
 - separately installed `docxquisite` on `PATH` for DOCX tracked
   replacement only.
 
