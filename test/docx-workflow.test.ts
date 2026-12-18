@@ -20,6 +20,7 @@ import {
 	xml,
 } from "../src/docx-package.js";
 import { executeFiller } from "../src/index.js";
+import { extractLiteParse } from "../src/liteparse.js";
 import type { OfficePackage } from "../src/ooxml.js";
 import { writeDocx } from "../src/pandoc.js";
 import { renderPdfPages } from "../src/pdf.js";
@@ -80,11 +81,9 @@ function syntheticTable() {
 test("synthetic styled shell composes, retains package assets and renders to PDF", {
 	timeout: 120000,
 }, async (t) => {
-	for (const executable of ["pandoc", "libreoffice", "pdftotext"]) {
+	for (const executable of ["pandoc", "libreoffice"]) {
 		try {
-			const result = await runCommand(executable, [
-				executable === "pdftotext" ? "-v" : "--version",
-			]);
+			const result = await runCommand(executable, ["--version"]);
 			if (result.code !== 0) throw new Error("unavailable");
 		} catch {
 			t.skip("Optional local document-conversion executables unavailable");
@@ -217,12 +216,10 @@ test("synthetic styled shell composes, retains package assets and renders to PDF
 	const evidence = JSON.parse(result.text);
 	assert.equal(evidence.pageCount, 2);
 	assert.match(evidence.backend.version, /LibreOffice/);
-	const extracted = await runCommand("pdftotext", ["-layout", pdf, "-"]);
-	assert.equal(extracted.code, 0);
-	const pages = extracted.stdout.toString("utf8").split("\f");
-	assert.match(pages[0], /Row F/);
-	assert.match(pages[1], /Final detail/);
-	assert.match(pages[1], /Sample header/);
+	const { pages } = await extractLiteParse(pdf, { firstPage: 1, lastPage: 2 });
+	assert.match(pages[0].text, /Row F/);
+	assert.match(pages[1].text, /Final detail/);
+	assert.match(pages[1].text, /Sample header/);
 	const images = await renderPdfPages(pdf, join(dir, "rendered"), { firstPage: 1, lastPage: 2 });
 	assert.equal(images.length, 2);
 	assert.equal(hash(await readFile(shell)), shellHash);

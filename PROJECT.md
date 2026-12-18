@@ -319,16 +319,15 @@ below for checks and limits. Repository fixtures, names and examples are
 entirely synthetic; private inputs and identifying paths are excluded.
 
 CI installs LibreOffice and the docxquisite toolkit from its default
-branch for verification. Poppler remains a test-only dependency for
-`pdftotext` checks of Office PDFs. The LiteParse tests use its native
-addon and synthetic documents. A separate verify job runs the synthetic
-WordCraft clean/markup export with the latest stable Linux CLI, checking
-its GitHub release digest before extraction. Another job does the same
-for the synthetic GridCraft XLSX print and visibility test. Both fail if
-their real test cannot run. The pages job installs only pandoc. Pipeline
-445b353 passed on GitLab. Possible PDF follow-ups, each needing an
-accepted decision first: popup display in real viewers, creating
-replies, and deleting comments.
+branch for verification. Office PDF integration checks use LiteParse's
+native addon and synthetic documents. A separate verify job runs the
+synthetic WordCraft clean/markup export with the latest stable Linux
+CLI, checking its GitHub release digest before extraction. Another job
+does the same for the synthetic GridCraft XLSX print and visibility
+test. Both fail if their real test cannot run. The pages job installs
+only pandoc. Pipeline 445b353 passed on GitLab. Possible PDF follow-ups,
+each needing an accepted decision first: popup display in real viewers,
+creating replies, and deleting comments.
 
 ## Previous action
 

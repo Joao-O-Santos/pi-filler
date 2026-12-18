@@ -764,8 +764,8 @@ make site
 `make verify` runs typechecking, lint and formatting checks,
 deterministic tests, project-wide line/function coverage checks, and
 `npm pack --dry-run`. `make site` builds the static site after changes
-to documentation. Some integration tests use `pdftotext` to check
-rendered PDFs; it is not required by the extension itself.
+to documentation. Integration tests use LiteParse to check rendered
+PDFs.
 
 Dependencies and CI actions follow current upstream releases rather than
 being pinned. GitLab is canonical; GitHub may mirror the repository,

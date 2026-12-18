@@ -6,9 +6,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
+import { extractLiteParse } from "../src/liteparse.js";
 import { exportOfficePdf } from "../src/office-export.js";
 import { packOfficePackage } from "../src/ooxml.js";
-import { runCommand } from "../src/process.js";
 
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const rel = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -114,8 +114,8 @@ fs.writeFileSync('source.pdf', 'PRIVATE');
 });
 
 test("real GridCraft XLSX export renders synthetic sheets and refuses unsupported print areas", async (t) => {
-	for (const executable of ["gridcraft-cli", "pdftotext"]) {
-		const probe = spawnSync(executable, [executable === "pdftotext" ? "-v" : "--version"]);
+	for (const executable of ["gridcraft-cli"]) {
+		const probe = spawnSync(executable, ["--version"]);
 		if (probe.error) {
 			if (process.env.PI_FILLER_REQUIRE_GRIDCRAFT === "1") throw probe.error;
 			return t.skip(`${executable} unavailable`);
@@ -139,9 +139,8 @@ test("real GridCraft XLSX export renders synthetic sheets and refuses unsupporte
 		assert.match(result.text, /gridcraft-cli \d+\.\d+\.\d+/);
 		assert.match(result.text, /does not guarantee content coverage/);
 		assert.doesNotMatch(JSON.stringify(result), /VisibleFirst|VisibleOther|Other Sheet|925/);
-		const text = await runCommand("pdftotext", [output, "-"]);
-		assert.equal(text.code, 0);
-		return text.stdout.toString("utf8").split("\f");
+		const extracted = await extractLiteParse(output, { firstPage: 1, lastPage: pages });
+		return extracted.pages.map((page) => page.text);
 	};
 	const ordinary = await convert();
 	assert.match(ordinary[0], /VisibleFirst[\s\S]*\b3\b[\s\S]*OutsideFirst/);
@@ -155,10 +154,10 @@ test("real GridCraft XLSX export renders synthetic sheets and refuses unsupporte
 		true,
 	);
 	await writeFile(input, limited);
-	const [first, second, tail] = await convert(true);
+	const [first, second] = await convert(true);
 	assert.match(first, /VisibleFirst/);
 	assert.match(second, /VisibleOther/);
-	assert.doesNotMatch(first + second + tail, /Secret|HiddenRow|HiddenColumn|OutsideFirst/);
+	assert.doesNotMatch(first + second, /Secret|HiddenRow|HiddenColumn|OutsideFirst/);
 	assert.deepEqual(await readFile(input), Buffer.from(limited));
 	await writeFile(
 		input,
@@ -196,7 +195,7 @@ test("real GridCraft XLSX export renders synthetic sheets and refuses unsupporte
 });
 
 test("real LibreOffice exports a disjoint area explicitly and as missing-GridCraft fallback", async (t) => {
-	for (const executable of ["libreoffice", "pdftotext"]) {
+	for (const executable of ["libreoffice"]) {
 		if (spawnSync(executable, ["--version"]).error) return t.skip(`${executable} unavailable`);
 	}
 	const { dir, input, output } = await setup(t);
@@ -215,10 +214,10 @@ test("real LibreOffice exports a disjoint area explicitly and as missing-GridCra
 		assert.equal(result.pageCount, 3);
 		if (!backend) assert.match(result.warnings.join(" "), /GridCraft was not found.*LibreOffice/);
 		assert.doesNotMatch(JSON.stringify(result), /VisibleFirst|VisibleOther|Other Sheet|925/);
-		const text = await runCommand("pdftotext", [output, "-"]);
-		assert.equal(text.code, 0);
+		const { pages } = await extractLiteParse(output, { firstPage: 1, lastPage: 3 });
+		const text = pages.map((page) => page.text).join("\n");
 		for (const marker of ["VisibleFirst", "OutsideFirst", "VisibleOther"])
-			assert.ok(text.stdout.includes(marker), `missing synthetic marker ${marker}`);
+			assert.ok(text.includes(marker), `missing synthetic marker ${marker}`);
 	}
 	assert.deepEqual(await readFile(input), Buffer.from(source));
 });

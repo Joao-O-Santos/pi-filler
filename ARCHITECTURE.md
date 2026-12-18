@@ -89,13 +89,14 @@ normalizes errors and missing-executable messages.
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
 that name). PDF text, search, highlight anchoring, and page screenshots
-use LiteParse in a Node child. `pdftotext` is used only by integration
-tests. LibreOffice handles Office-to-PDF conversion for image reads,
-PPTX PDF export, selected or eligible fallback DOCX/XLSX PDF export, and
-XLSX recalculation. Each LibreOffice conversion passes a separate
-temporary `UserInstallation` file URL, preventing reuse of a live user
-profile or another conversion's profile. Profiles and temporary PDFs are
-removed on success, failure, or cancellation.
+use LiteParse in a Node child. Integration tests also use LiteParse to
+check rendered PDF text. LibreOffice handles Office-to-PDF conversion
+for image reads, PPTX PDF export, selected or eligible fallback
+DOCX/XLSX PDF export, and XLSX recalculation. Each LibreOffice
+conversion passes a separate temporary `UserInstallation` file URL,
+preventing reuse of a live user profile or another conversion's profile.
+Profiles and temporary PDFs are removed on success, failure, or
+cancellation.
 
 ## PDF
 

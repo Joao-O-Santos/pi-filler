@@ -200,8 +200,8 @@ add a Pi Sych skill or duplicate backend knowledge elsewhere.
 LiteParse handles PDF text reads and search with opt-in approximate
 English OCR, native-text comment anchoring, and image reads for both PDF
 and Office via LibreOffice-converted PDFs. The image migration removes
-`pdftocairo`; `pdftotext` remains only in integration tests. A common
-paginated Office text view is not yet implemented.
+`pdftocairo`; integration tests also use LiteParse for PDF text. A
+common paginated Office text view is not yet implemented.
 
 1.  Probe current upstream Weavon, LiteParse and ArtCraft interfaces.
     Verify document-format support, license/distribution constraints,

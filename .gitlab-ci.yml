@@ -5,15 +5,14 @@ stages:
   - pages
   - release
 
-# Test tooling: LibreOffice, pdftotext for Office checks, and docxquisite.
+# Test tooling: LibreOffice and docxquisite.
 .verify-tools:
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends git libreoffice-calc libreoffice-writer libreoffice-impress poppler-utils python3-venv tesseract-ocr-eng
+    - apt-get install -y --no-install-recommends git libreoffice-calc libreoffice-writer libreoffice-impress python3-venv tesseract-ocr-eng
     - npm install
     - node scripts/install-latest-pandoc.mjs
     - pandoc --version
-    - pdftotext -v
     - libreoffice --version
     - python3 -m venv /opt/docxquisite
     - /opt/docxquisite/bin/pip install --quiet git+https://gitlab.com/Joao-O-Santos/docxquisite.git
@@ -45,7 +44,7 @@ verify-gridcraft:
     PI_FILLER_REQUIRE_GRIDCRAFT: "1"
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends fonts-dejavu-core poppler-utils
+    - apt-get install -y --no-install-recommends fonts-dejavu-core
     - npm install
     - node scripts/install-latest-craft-cli.mjs gridcraft /usr/local/bin/gridcraft-cli
   script:

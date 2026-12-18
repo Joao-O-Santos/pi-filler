@@ -34,7 +34,7 @@
   the selected pages even when excerpts are truncated.
 - New PDF highlights use approximate LiteParse native-text word boxes
   instead of `pdftotext`. Phrases can cross lines; placement is not
-  guaranteed. Unusable geometry is rejected. `pdftotext` remains only in
+  guaranteed. Unusable geometry is rejected. LiteParse is also used in
   Office integration tests.
 - Use ordinary temporary copies for Office PDF export and a targeted
   XLSX print-area check instead of ZIP repacking and print-plan

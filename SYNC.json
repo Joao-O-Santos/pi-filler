@@ -4,7 +4,7 @@
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:e88f8b32fa348c391f453154756fe20d5b492f58a3d2c3ee17083229755436c3",
+      "fingerprint": "sha256:a7c8438883c4dc32118b4ee5604e858526ea541d571cdeb7749e98dc6b38a48e",
       "status": "current",
       "role": "project",
       "dependsOn": [],
@@ -15,7 +15,7 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:a9dd52662bb5e90b36acf0840b60e52ffb3ddc0fd708a555bc2ed37dfa39ab54",
+      "fingerprint": "sha256:d80792dc0240bac3b7f789cc70774e62724f23ec03e7f60528318aa4a9ed0f52",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
@@ -28,7 +28,7 @@
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:385a5d6b3dc9a253d891712e1eaf6710cb8f662ab81e98c32904dc2202427029",
+      "fingerprint": "sha256:d7a05f912fb465b7fc2e0041ec48b674dde91d6c62818a84e92316c541819c71",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:93f1e87193f77039db4e9327485a28480d2bb48e3908246fdb52b754ba8471df",
+      "fingerprint": "sha256:0914a3edc870103cb0ec14088d43e83225a88ca827a09f9250beac81de4df5e8",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
