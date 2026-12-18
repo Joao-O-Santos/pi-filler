@@ -98,9 +98,11 @@ and Pi-style paths prefixed with `@` are also accepted. Output must not
 alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
 patches and XLSX writes can replace their primary input with
 `overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot. For
-image reads, `output` is an existing directory or PNG prefix; the
-operation creates page images rather than one final PNG file. A
-successful read replaces all matching prefix images, including pages
+image reads, `output` is a directory (existing or ending in `/`) or a
+PNG prefix. Results list files named `prefix-N.png` (physical page or
+slide N, without zero-padding), not inline images. In a directory the
+source stem becomes the prefix; a suffix `.png` on an explicit prefix is
+optional. Success replaces matching prefix images, including those
 outside the selected range. Use a fresh prefix to retain earlier
 renders.
 
@@ -152,15 +154,15 @@ inputs.
   reread; `lastPage` describes the selection, not visible coverage. If
   one page still truncates, inspect its image. A past-end selection
   explicitly reports that no pages were returned. Page numbers are
-  physical, not printed labels. PDF text reads and searches require
-  `node` on PATH and LiteParse's optional native addon. Current upstream
-  distributes addons for macOS and Windows x64/arm64, Linux glibc
-  x64/arm64, and Linux musl x64; other platforms may not work. Reinstall
-  optional dependencies on the target platform if the addon is missing.
-  Selection is bounded to 100,000 pages and extracted text to 32 MiB;
-  narrower ranges can recover from the latter limit. Input PDFs are
-  limited to 32 MiB regardless of page selection; use a smaller PDF file
-  for that limit. Individual batches of 100 pages have a 30-second
+  physical, not printed labels. PDF text, search, and image reads
+  require `node` on PATH and LiteParse's optional native addon. Current
+  upstream distributes addons for macOS and Windows x64/arm64, Linux
+  glibc x64/arm64, and Linux musl x64; other platforms may not work.
+  Reinstall optional dependencies on the target platform if the addon is
+  missing. Selection is bounded to 100,000 pages and extracted text to
+  32 MiB; narrower ranges can recover from the latter limit. Input PDFs
+  are limited to 32 MiB regardless of page selection; use a smaller PDF
+  file for that limit. Individual batches of 100 pages have a 30-second
   timeout and 10 MiB subprocess output limit. Extraction is lossy and
   may omit non-text content; inspect images when uncertain.
 - Search matches individual lines of LiteParse's extracted PDF text. It
@@ -221,12 +223,25 @@ inputs.
   undecodable rich-text streams and colliding effective ids fail closed.
   FreeText edits discard `/AP` to avoid stale visible text; viewers may
   regenerate a default appearance.
-- Search returns page-aware matches and supports 1-based inclusive page
-  ranges, case-insensitive matching, and literal rather than
-  regular-expression queries.
-- Image reads render selected pages to numbered PNG files.
-- A failed render preserves previous files for the requested output
-  prefix.
+
+### Page images (PDF and Office)
+
+LiteParse screenshots render the PDF CropBox, not the full MediaBox, at
+96 DPI rather than the previous 150 DPI. AcroForm appearances may be
+missing; form rendering is disabled and PDF actions are not run. Use a
+separate viewer when you need the full MediaBox, form fidelity, or
+higher resolution; there is no automatic browser fallback. Office image
+reads use the same path after LibreOffice converts the source to a
+temporary PDF. XLSX images show workbook print pages, not an arbitrary
+worksheet selection.
+
+The 1-based inclusive range defaults to the whole PDF (page numbers up
+to 100,000). `last_page` past the end is clipped; `first_page` past the
+end fails. Each call accepts up to 20 existing pages and 64 MiB total
+PNG output. The original or temporary PDF must fit 32 MiB, regardless of
+the range. Rendering is cancellable with a 30-second LiteParse timeout.
+Failed or cancelled renders before publication preserve earlier images.
+Publication replaces files individually, not as one atomic set.
 
 ## DOCX operations
 
@@ -727,8 +742,7 @@ Required for the corresponding operations:
   for preferred or explicitly selected XLSX PDF export; pi-filler does
   not install or download it;
 - Node.js on `PATH` and the LiteParse native addon for PDF text reads,
-  search, and new highlight comments;
-- `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
+  search, new highlight comments, and PDF or Office page screenshots;
 - separately installed `docxquisite` on `PATH` for DOCX tracked
   replacement only.
 

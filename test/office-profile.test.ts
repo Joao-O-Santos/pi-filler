@@ -3,6 +3,8 @@ import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { PDFDocument } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
 
 async function fixture(t: TestContext, mode = "success") {
@@ -10,11 +12,17 @@ async function fixture(t: TestContext, mode = "success") {
 	const scratch = join(directory, "scratch with spaces");
 	await mkdir(scratch);
 	const log = join(directory, "profiles.jsonl");
+	const pdfPath = join(directory, "synthetic.pdf");
+	const pdf = await PDFDocument.create();
+	pdf.addPage([72, 144]);
+	pdf.addPage([144, 72]);
+	await writeFile(pdfPath, await pdf.save());
 	const changes = {
 		PATH: `${directory}:${process.env.PATH ?? ""}`,
 		TMPDIR: scratch,
 		OFFICE_PROFILE_LOG: log,
 		OFFICE_TEST_MODE: mode,
+		OFFICE_PDF: pdfPath,
 	};
 	const previous = Object.fromEntries(Object.keys(changes).map((key) => [key, process.env[key]]));
 	t.after(async () => {
@@ -24,8 +32,11 @@ async function fixture(t: TestContext, mode = "success") {
 		}
 		await rm(directory, { recursive: true, force: true });
 	});
-	for (const [name, code] of Object.entries({
-		libreoffice: `
+	const executable = join(directory, "libreoffice");
+	await writeFile(
+		executable,
+		`#!/usr/bin/env node
+
 const fs = require('node:fs');
 const path = require('node:path');
 const {fileURLToPath} = require('node:url');
@@ -44,25 +55,12 @@ if (process.env.OFFICE_TEST_MODE === 'converter-fail') {
 }
 const input = args.at(-1);
 if (!fs.existsSync(input)) throw Error('missing source');
-fs.writeFileSync(path.join(out, path.basename(input, path.extname(input))+'.pdf'), 'temporary PDF');
+const target = path.join(out, path.basename(input, path.extname(input))+'.pdf');
+if (process.env.OFFICE_TEST_MODE === 'render-fail') fs.writeFileSync(target, 'invalid synthetic PDF');
+else fs.copyFileSync(process.env.OFFICE_PDF, target);
 `,
-		pdftocairo: `
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-const pdf = args.find(a => a.endsWith('.pdf'));
-if (!pdf || fs.readFileSync(pdf,'utf8') !== 'temporary PDF') throw Error('missing converted PDF');
-if (['render-fail', 'render-signal'].includes(process.env.OFFICE_TEST_MODE)) {
-	fs.writeSync(2, 'renderer fixture failure: synthetic cell value\\n');
-	if (process.env.OFFICE_TEST_MODE === 'render-signal') process.kill(process.pid, 'SIGTERM');
-	process.exit(45);
-}
-fs.writeFileSync(args.at(-1)+'-1.png', 'page image');
-`,
-	})) {
-		const executable = join(directory, name);
-		await writeFile(executable, `#!/usr/bin/env node\n${code}`);
-		await chmod(executable, 0o755);
-	}
+	);
+	await chmod(executable, 0o755);
 	Object.assign(process.env, changes);
 	return { directory, scratch, log };
 }
@@ -83,12 +81,19 @@ test("concurrent office renders have unique encoded profiles and clean all tempo
 	for (const format of formats) await writeFile(input(format, directory).path, "source");
 	await Promise.all(
 		formats.map(async (format) => {
-			const result = await executeFiller(input(format, directory), directory);
-			const image = join(directory, `${format}-render-1.png`);
+			const result = await executeFiller(
+				{ ...input(format, directory), first_page: 2, last_page: 2 },
+				directory,
+			);
+			const image = join(directory, `${format}-render-2.png`);
 			assert.deepEqual(result, {
 				text: `Rendered 1 ${format === "pptx" ? "slide" : "page"} image:\n${image}`,
 				details: { files: [image] },
 			});
+			const bytes = await readFile(image);
+			assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+			assert.equal(bytes.readUInt32BE(16), 192);
+			assert.equal(bytes.readUInt32BE(20), 96);
 			assert.equal(await readFile(input(format, directory).path, "utf8"), "source");
 		}),
 	);
@@ -114,7 +119,10 @@ for (const mode of ["converter-fail", "render-fail"] as const) {
 		await writeFile(request.path, "unchanged source");
 		const image = `${request.output}-1.png`;
 		await writeFile(image, "previous image");
-		await assert.rejects(executeFiller(request, directory), /fixture failure/);
+		await assert.rejects(
+			executeFiller(request, directory),
+			mode === "converter-fail" ? /fixture failure/ : /PDF rendering failed/,
+		);
 		assert.equal(await readFile(image, "utf8"), "previous image");
 		assert.equal(await readFile(request.path, "utf8"), "unchanged source");
 		const record = JSON.parse((await readFile(log, "utf8")).trim());
@@ -126,8 +134,7 @@ for (const mode of ["converter-fail", "render-fail"] as const) {
 
 for (const [mode, message] of [
 	["converter-fail", "libreoffice exited with code 44"],
-	["render-fail", "pdftocairo exited with code 45"],
-	["render-signal", "Failed to run pdftocairo"],
+	["render-fail", "PDF rendering failed"],
 ]) {
 	test(`XLSX ${mode} hides diagnostics and preserves prior output`, async (t) => {
 		const { directory, scratch } = await fixture(t, mode);
@@ -140,6 +147,55 @@ for (const [mode, message] of [
 		assert.deepEqual(await readdir(scratch), []);
 	});
 }
+
+test("cancelling after a native screenshot is staged preserves prior output and cleans both stages", async (t) => {
+	const { directory, scratch } = await fixture(t);
+	const preload = join(directory, "pause.cjs");
+	const ready = join(directory, "ready");
+	await writeFile(
+		preload,
+		`const fs = require('node:fs');
+const write = fs.promises.writeFile;
+fs.promises.writeFile = async (path, ...args) => {
+  await write(path, ...args);
+  if (typeof path === 'string' && path.includes('.pi-filler-images-') && path.endsWith('.png')) {
+    fs.writeFileSync(${JSON.stringify(ready)}, path);
+    await new Promise(() => setInterval(() => {}, 1000));
+  }
+};
+require('node:module').syncBuiltinESMExports();
+`,
+	);
+	const previous = process.env.NODE_OPTIONS;
+	process.env.NODE_OPTIONS = `${previous ?? ""} --require=${preload}`;
+	t.after(() => {
+		if (previous === undefined) delete process.env.NODE_OPTIONS;
+		else process.env.NODE_OPTIONS = previous;
+	});
+	const request = input("docx", directory);
+	await writeFile(request.path, "source");
+	await writeFile(`${request.output}-1.png`, "prior image");
+	const controller = new AbortController();
+	const rendering = assert.rejects(
+		executeFiller(request, directory, controller.signal),
+		/Operation aborted/,
+	);
+	try {
+		let staged: string | undefined;
+		for (let i = 0; i < 250 && !staged; i++) {
+			staged = await readFile(ready, "utf8").catch(() => undefined);
+			if (!staged) await delay(20);
+		}
+		assert.ok(staged, "screenshot was not staged");
+		await access(staged);
+	} finally {
+		controller.abort();
+		await rendering;
+	}
+	assert.equal(await readFile(`${request.output}-1.png`, "utf8"), "prior image");
+	assert.ok((await readdir(directory)).every((name) => !name.startsWith(".pi-filler-images-")));
+	assert.deepEqual(await readdir(scratch), []);
+});
 
 test("pre-aborted rendering preserves input/output and removes the private directory", async (t) => {
 	const { directory, scratch } = await fixture(t);

@@ -80,10 +80,10 @@ function syntheticTable() {
 test("synthetic styled shell composes, retains package assets and renders to PDF", {
 	timeout: 120000,
 }, async (t) => {
-	for (const executable of ["pandoc", "libreoffice", "pdftotext", "pdftocairo"]) {
+	for (const executable of ["pandoc", "libreoffice", "pdftotext"]) {
 		try {
 			const result = await runCommand(executable, [
-				executable === "pdftotext" || executable === "pdftocairo" ? "-v" : "--version",
+				executable === "pdftotext" ? "-v" : "--version",
 			]);
 			if (result.code !== 0) throw new Error("unavailable");
 		} catch {

@@ -19,6 +19,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
 import { extractLiteParse, searchLiteParse } from "../src/liteparse.js";
+import { renderPdfPages } from "../src/pdf.js";
 
 function setTestEnv(t: TestContext, env: Record<string, string>) {
 	for (const [key, value] of Object.entries(env)) {
@@ -268,12 +269,11 @@ test("PDF OCR is opt-in and uses existing English data for raster read and searc
 		page.drawText(line, { font, size: 32, x: 72, y: 200 - i * 44 });
 	}
 	const seed = join(dir, "seed.pdf");
-	const raster = join(dir, "raster");
 	await writeFile(seed, await source.save());
-	execFileSync("pdftocairo", ["-png", "-singlefile", seed, raster]);
+	const [raster] = await renderPdfPages(seed, join(dir, "raster"));
 	const pdf = await PDFDocument.create();
 	pdf.addPage();
-	pdf.addPage([612, 300]).drawImage(await pdf.embedPng(await readFile(`${raster}.png`)), {
+	pdf.addPage([612, 300]).drawImage(await pdf.embedPng(await readFile(raster)), {
 		x: 0,
 		y: 0,
 		width: 612,

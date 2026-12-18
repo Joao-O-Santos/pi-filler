@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, mkdir, open, stat } from "node:fs/promises";
+import { copyFile, mkdir, open, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 let LiteParse;
@@ -68,6 +68,37 @@ async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxB
 	);
 }
 
+async function screenshotPages(bytes, firstPage, lastPage, directory) {
+	const parser = new LiteParse({
+		quiet: true,
+		dpi: 96,
+		maxPages: 0,
+		ocrEnabled: false,
+		renderFormFields: false,
+	});
+	// Count without extracting page content, then render only the selected physical pages.
+	const { totalPages } = await parser.parse(bytes);
+	const count = Math.min(totalPages, lastPage) - firstPage + 1;
+	if (count < 1 || count > 20 || totalPages > 100_000) {
+		process.exitCode = totalPages > 100_000 ? 4 : count < 1 ? 7 : 8;
+		return;
+	}
+	const numbers = Array.from({ length: count }, (_, i) => firstPage + i);
+	const pages = await parser.screenshot(bytes, numbers);
+	if (pages.length !== count) throw new Error();
+	let size = 0;
+	for (const [i, { pageNum, imageBuffer }] of pages.entries()) {
+		if (pageNum !== numbers[i] || !imageBuffer?.length) throw new Error();
+		size += imageBuffer.length;
+		if (size > 64 * 1024 * 1024) {
+			process.exitCode = 8;
+			return;
+		}
+		await writeFile(join(directory, `${pageNum}.png`), imageBuffer, { mode: 0o600 });
+	}
+	process.stdout.write(String(count));
+}
+
 async function prepareOcr(temporary) {
 	const { TESSDATA_PREFIX } = process.env;
 	const directories = TESSDATA_PREFIX
@@ -100,7 +131,8 @@ async function prepareOcr(temporary) {
 async function main() {
 	let input = "";
 	for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-	const { path, firstPage, lastPage, search, wordBoxes, ocr, temporary } = JSON.parse(input);
+	const { path, firstPage, lastPage, search, wordBoxes, ocr, temporary, images } =
+		JSON.parse(input);
 	// Read stdin before returning a status so it cannot race with a broken input pipe.
 	let ocrConfig;
 	if (ocr === true) {
@@ -154,6 +186,10 @@ async function main() {
 		if (bytes.subarray(0, 1024).indexOf("%PDF-") < 0) throw new Error();
 	} finally {
 		await file.close();
+	}
+	if (images) {
+		await screenshotPages(bytes, firstPage, lastPage, images);
+		return;
 	}
 	if (search) {
 		await searchPages(bytes, firstPage, lastPage, pattern, search, ocrConfig);

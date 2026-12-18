@@ -43,8 +43,8 @@ format-specific reference document), and XLSX write takes the workbook
 template at `path` plus values from `source_csv`. Other operations use
 `path` as the input document. Relative paths resolve from Pi's working
 directory; a leading `@` is removed before resolution. Image `output` is
-an existing directory or PNG prefix that creates page images, not one
-final PNG.
+a directory (existing or ending in `/`) or PNG prefix. It creates
+numbered PNG files and returns paths, not inline images.
 
 The schema labels page fields as 1-based and inclusive, and XLSX cells
 and ranges as A1 notation. `start_cell` supplies the write row and the
@@ -88,15 +88,14 @@ normalizes errors and missing-executable messages.
 
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
-that name). PDF text reads, searches, and highlight anchoring use
-LiteParse in a Node child; rendering still uses `pdftocairo`.
-`pdftotext` is used only by integration tests. LibreOffice handles
-Office image rendering, PPTX PDF export, selected or eligible fallback
-DOCX/XLSX PDF export, and XLSX recalculation. Each LibreOffice
-conversion passes a separate temporary `UserInstallation` file URL,
-preventing reuse of a live user profile or another conversion's profile.
-Profiles and temporary PDFs are removed on success, failure, or
-cancellation.
+that name). PDF text, search, highlight anchoring, and page screenshots
+use LiteParse in a Node child. `pdftotext` is used only by integration
+tests. LibreOffice handles Office-to-PDF conversion for image reads,
+PPTX PDF export, selected or eligible fallback DOCX/XLSX PDF export, and
+XLSX recalculation. Each LibreOffice conversion passes a separate
+temporary `UserInstallation` file URL, preventing reuse of a live user
+profile or another conversion's profile. Profiles and temporary PDFs are
+removed on success, failure, or cancellation.
 
 ## PDF
 
@@ -205,13 +204,30 @@ viewers may regenerate a default appearance. Popup containers and form
 widgets are not comments for this interface. Replies are listed and
 editable as ordinary annotations, but cannot be created or deleted.
 
-Image reads render selected pages through `pdftocairo -png`. Rendering
-happens under a temporary sibling directory. Existing outputs for the
-requested prefix are replaced only after `pdftocairo` succeeds,
-including matching images outside a selected page range. Use a fresh
-prefix to retain earlier renders. A failed render does not destroy a
-previous successful result. Generated page files are sorted by numeric
-page number.
+Image reads run the same LiteParse helper for original PDFs and PDFs
+converted by LibreOffice. It counts pages without extracting content,
+then screenshots the selected physical pages with OCR and form rendering
+disabled, so no PDF document actions are run. Results use the CropBox,
+respect rotation, and target 96 DPI, down from 150 DPI. Form appearances
+can be missing. Screenshots are for inspection, not proof of print or
+viewer fidelity; Chromium or another viewer is separate, not a fallback.
+
+The original or temporary PDF must be a regular file up to 32 MiB.
+Selection defaults to the whole PDF: page numbers are 1-based,
+inclusive, and bounded to 100,000. The end is clipped to the page count;
+a start beyond the last page fails. Each call accepts up to 20 selected
+pages and 64 MiB total PNG bytes; the PNG budget bounds staged output,
+not native render memory. The child has a 30-second timeout, supports
+cancellation, and suppresses parser diagnostics. No image bytes travel
+through the subprocess pipe.
+
+The child writes into a private sibling directory cleaned on all exits.
+The parent checks cancellation before publication and reports
+`prefix-N.png` paths in physical page order. Only after a successful
+render does it begin replacing images and removing stale prefix matches
+(including old zero-padded names and pages outside the range). Use a
+fresh prefix to retain earlier renders. Publication is per-file, not
+atomic across the whole set.
 
 ## XLSX
 

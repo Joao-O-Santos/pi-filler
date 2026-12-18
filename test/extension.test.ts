@@ -10,7 +10,6 @@ import { unzipSync, zipSync } from "fflate";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import extension, { executeFiller, fillerSchema, normalizePath } from "../src/index.js";
 import { readDocxText, searchDocx, writeDocx } from "../src/pandoc.js";
-import { renderPdfPages } from "../src/pdf.js";
 import { MissingExecutableError, runCommand } from "../src/process.js";
 
 function xml(value: string): Uint8Array<ArrayBuffer> {
@@ -49,11 +48,6 @@ async function makeScript(directory: string, name: string, body: string): Promis
 
 async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessEnv }> {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-test-"));
-	await makeScript(
-		directory,
-		"pdftocairo",
-		'printf "%s\\n" "$@" > "$PDFTOCAIRO_LOG"\nfor arg do prefix="$arg"; done\ntouch "$prefix-10.png" "$prefix-2.png"',
-	);
 
 	const pandoc = [
 		'printf "%s\\n" "$@" > "$PANDOC_LOG"',
@@ -93,7 +87,6 @@ async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessE
 			PATH: `${directory}:${process.env.PATH ?? ""}`,
 			PANDOC_LOG: join(directory, "pandoc-args"),
 			PANDOC_DOCX_FIXTURE: fixture,
-			PDFTOCAIRO_LOG: join(directory, "pdftocairo-args"),
 		},
 	};
 }
@@ -148,7 +141,9 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.path?.description), /Markdown source.*PPTX/);
 	assert.match(String(properties.path?.description), /regular PDF at most 32 MiB/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /30-second whole-search timeout.*smaller range cannot bypass the input size limit/.test(guideline)));
-	assert.match(String(properties.output?.description), /output directory\/PNG prefix/);
+	assert.match(String(properties.output?.description), /output directory.*PNG prefix.*prefix-N\.png/);
+	assert.match(String(properties.view?.description), /LiteParse.*96 DPI.*CropBox.*form appearances may be missing.*actions are not run/i);
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /20 existing pages.*64 MiB.*CropBox.*MediaBox/.test(guideline)));
 	assert.match(String(properties.query?.description), /PPTX/);
 	assert.match(String(properties.pptx_patches?.description), /targeted text/);
 	assert.match(String(properties.reference_pptx?.description), /Reference PPTX/);
@@ -157,7 +152,7 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.column_map?.description), /ordinals.*headers/);
 	assert.match(String(properties.first_page?.description), /1-based inclusive/);
 	assert.match(String(properties.first_page?.description), /DOCX\/PPTX\/XLSX image read/);
-	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
+	assert.match(String(properties.last_page?.description), /all remaining pages.*100000.*20 selected pages/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /OCR off by default.*physical pages.*original pagination/.test(guideline)));
 	assert.equal(properties.ocr?.type, "boolean");
 	assert.equal(properties.ocr?.default, false);
@@ -215,8 +210,8 @@ test("schema enums stay provider-compatible and optional fields stay optional", 
 test("PDF search schema describes line matching and range defaults", () => {
 	const { query, first_page, last_page } = JSON.parse(JSON.stringify(fillerSchema)).properties;
 	assert.match(query.description, /JavaScript regex per extracted line unless literal=true/);
-	assert.match(first_page.description, /searches default to 1/);
-	assert.match(last_page.description, /searches default to all remaining/);
+	assert.match(first_page.description, /Defaults to 1/);
+	assert.match(last_page.description, /Defaults to all remaining/);
 });
 
 test("reports missing executables clearly", async () => {
@@ -251,19 +246,6 @@ test("normalizes relative and @ paths", () => {
 		"/work/project/docs/input.pdf",
 	);
 	assert.equal(normalizePath("/tmp/input.pdf", "/work/project"), "/tmp/input.pdf");
-});
-
-test("renders numbered PDF images and replaces stale outputs", async () => {
-	const { directory, env } = await fakeCommands();
-	const input = join(directory, "fixture.pdf");
-	await writeFile(input, "not a real PDF");
-
-	const stale = join(directory, "render-99.png");
-	await writeFile(stale, "stale");
-	const images = await renderPdfPages(input, join(directory, "render"), {}, { env });
-	assert.deepEqual(images, [join(directory, "render-2.png"), join(directory, "render-10.png")]);
-	assert.equal(await statSafe(stale), false);
-	assert.match(await readFile(env.PDFTOCAIRO_LOG ?? "", "utf8"), /-png/);
 });
 
 test("defaults PDF reads and searches without changing explicit routing", async (t) => {

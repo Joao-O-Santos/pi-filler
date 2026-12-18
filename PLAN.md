@@ -34,8 +34,7 @@ flowchart TD
     F --> H["LiteParse"]
     G --> H
     H --> I["Node.js: page-aware Markdown / search"]
-    F --> O["Page images: renderer to be decided"]
-    G --> O
+    H --> O["Page images: LiteParse screenshots"]
     C --> J["Docxquisite: DOCX review"]
     C --> K["WordCraft / GridCraft / DeckCraft"]
     C --> L["PdfCraft: eventual PDF mutation"]
@@ -52,10 +51,11 @@ flowchart TD
   Weavon reflows documents; choose the default renderer on evidence, not
   an assumption of print fidelity. Verify XLSX support and allow an
   explicit alternative when needed.
-- Use LiteParse for page-aware Markdown and spatial text data; evaluate
-  it for page images against the existing renderer. Prefer its native
-  Node.js interface if the required features and supported platforms are
-  available; otherwise use its CLI.
+- Use LiteParse's native Node.js interface for page-aware Markdown,
+  spatial text data, and bounded static screenshots. For page images
+  accept CropBox framing, possible missing form appearances, and lower
+  resolution. Do not execute PDF actions to render forms by default; use
+  a separate viewer for needs outside the screenshot contract.
 - Return Markdown with explicit physical page boundaries. The pages in a
   generated PDF need only be consistent across reads, searches and image
   requests; exact Microsoft Word pagination is not a requirement for
@@ -97,7 +97,7 @@ best-effort goal, not a claim of certified equivalence.
 | GridCraft | Native XLSX structure, targeted edits and potential formula evaluation |
 | DeckCraft | Evaluate for bounded PPTX operations; no general slide editor |
 | Weavon | Conversion and new document generation, replacing Pandoc where supported |
-| LiteParse | PDF reading and spatial extraction; evaluate rendering |
+| LiteParse | PDF reading, spatial extraction, and static page screenshots |
 | PdfCraft | Preferred eventual PDF mutation backend, subject to validation |
 | LibreOffice | Alternate Office PDF rendering, recalculation and interoperability checks |
 
@@ -197,14 +197,11 @@ add a Pi Sych skill or duplicate backend knowledge elsewhere.
 
 ## Implementation sequence
 
-The PDF portion of step 2 has started: LiteParse handles PDF text reads
-and search, with opt-in approximate English OCR, and native-text comment
-anchors use approximate LiteParse geometry. `pdfgrep` is removed;
-`pdftotext` is no longer used in production but remains in integration
-tests. `pdftocairo` still renders pages. This is not yet a common
-Office/PDF view pipeline. The LiteParse screenshot probe exposed crop,
-forms and output-size limitations; investigate these before replacing
-the renderer, rather than treating screenshots as equivalent.
+LiteParse handles PDF text reads and search with opt-in approximate
+English OCR, native-text comment anchoring, and image reads for both PDF
+and Office via LibreOffice-converted PDFs. The image migration removes
+`pdftocairo`; `pdftotext` remains only in integration tests. A common
+paginated Office text view is not yet implemented.
 
 1.  Probe current upstream Weavon, LiteParse and ArtCraft interfaces.
     Verify document-format support, license/distribution constraints,
@@ -216,9 +213,8 @@ the renderer, rather than treating screenshots as equivalent.
     synthetic two-column articles, tables, figures, equations, scans,
     page labels and print layouts. Verify that search results and images
     refer to the same pagination. Make LibreOffice selectable and retain
-    explicit PDF export. Retain pdftocairo until a replacement covers
-    PDF and Office images with acceptable fidelity and size; pdftotext
-    remains available for test checks. Replace Pandoc after
+    explicit PDF export. Keep the LiteParse image and text page numbers
+    aligned with each viewing backend. Replace Pandoc after
     generation/template tests pass.
 3.  Expand Docxquisite integration to the supported native operations
     needed for manuscript review, including proofreading and editing

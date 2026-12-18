@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { zipSync } from "fflate";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import { executeFiller, normalizePath } from "../src/index.js";
-import { renderPdfPages } from "../src/pdf.js";
 import { runCommand } from "../src/process.js";
 
 function xml(value: string): Uint8Array {
@@ -37,29 +36,6 @@ async function docxFixture(path: string, withHeaderRevision = false): Promise<vo
 	}
 	await writeFile(path, zipSync(files));
 }
-
-async function exists(path: string): Promise<boolean> {
-	try {
-		await stat(path);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-test("failed PDF rendering preserves previous output", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "pi-filler-audit-render-"));
-	await executable(join(directory, "pdftocairo"), "#!/bin/sh\nexit 2\n");
-	const input = join(directory, "fixture.pdf");
-	const stale = join(directory, "render-1.png");
-	await writeFile(input, "fixture");
-	await writeFile(stale, "previous");
-	const env = { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` };
-
-	await assert.rejects(() => renderPdfPages(input, join(directory, "render"), {}, { env }));
-	assert.equal(await exists(stale), true);
-	assert.equal(await readFile(stale, "utf8"), "previous");
-});
 
 test("rejects ignored parameters and empty paths", async () => {
 	assert.throws(() => normalizePath("@", process.cwd()), /Path must not be empty/);

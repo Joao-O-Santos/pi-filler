@@ -42,9 +42,10 @@ async function runLiteParse(
 		ocr?: boolean;
 		search?: object;
 		wordBoxes?: boolean;
+		images?: string;
 	},
 	signal?: AbortSignal,
-	operation: "extraction" | "search" | "comment anchoring" = "extraction",
+	operation: "extraction" | "search" | "comment anchoring" | "rendering" = "extraction",
 ) {
 	const search = operation === "search";
 	const ocr = request.ocr === true;
@@ -89,7 +90,7 @@ async function runLiteParse(
 						? "PDF search timed out after 30 seconds; narrow the page range or simplify the query"
 						: operation === "comment anchoring"
 							? "PDF comment anchoring timed out after 30 seconds on one page"
-							: "PDF extraction batch timed out after 30 seconds; narrow the page range",
+							: `PDF ${operation}${operation === "extraction" ? " batch" : ""} timed out after 30 seconds; narrow the page range`,
 				);
 			}
 			throw error;
@@ -107,13 +108,33 @@ async function runLiteParse(
 			"LiteParse or its native addon is unavailable; reinstall optional dependencies for a supported platform",
 		);
 	if (search && result.code === 3) throw new Error("Invalid PDF search regular expression");
-	if (search && result.code === 4) throw new Error("PDF exceeds 100000 pages");
+	if (result.code === 4) throw new Error("PDF exceeds 100000 pages");
+	if (result.code === 7) throw new Error("PDF image range starts past the end of the document");
+	if (result.code === 8)
+		throw new Error(
+			"PDF screenshots exceed 20 pages or 64 MiB of PNGs; select fewer pages or use a smaller PDF",
+		);
 	if (result.code === 6)
 		throw new Error(
 			"PDF OCR requires a readable, nonempty eng.traineddata file; set TESSDATA_PREFIX to its directory",
 		);
 	if (result.code !== 0) throw new Error(`PDF ${operation}${ocr ? " with OCR" : ""} failed`);
 	return result.stdout.toString("utf8");
+}
+
+export async function screenshotLiteParse(
+	path: string,
+	images: string,
+	firstPage: number,
+	lastPage: number,
+	signal?: AbortSignal,
+): Promise<number> {
+	const count = Number(
+		await runLiteParse({ path, images, firstPage, lastPage }, signal, "rendering"),
+	);
+	if (!Number.isInteger(count) || count < 1 || count > Math.min(20, lastPage - firstPage + 1))
+		throw new Error("Invalid PDF screenshot response");
+	return count;
 }
 
 /** Internal PDF extraction; page numbers are physical, one-based and inclusive. */

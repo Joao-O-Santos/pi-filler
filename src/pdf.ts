@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { type TruncationResult, truncateHead } from "@earendil-works/pi-coding-agent";
-import { extractLiteParse, searchLiteParse } from "./liteparse.js";
-import { commandError, type RunCommandOptions, runCommand } from "./process.js";
+import { extractLiteParse, screenshotLiteParse, searchLiteParse } from "./liteparse.js";
 
 export interface PageRange {
 	firstPage?: number;
@@ -17,17 +16,6 @@ export interface PdfTextResult {
 	lastPage: number | null;
 	continuationPage: number | null;
 	pagination: "original";
-}
-
-function pageArgs(range: PageRange): string[] {
-	const args: string[] = [];
-	if (range.firstPage !== undefined) args.push("-f", String(range.firstPage));
-	if (range.lastPage !== undefined) args.push("-l", String(range.lastPage));
-	return args;
-}
-
-function commandOptions(options: RunCommandOptions | undefined, cwd: string): RunCommandOptions {
-	return { ...options, cwd: options?.cwd ?? cwd };
 }
 
 export async function readPdfText(
@@ -105,70 +93,53 @@ export function searchPdf(
 	return searchLiteParse(resolve(path), query, options);
 }
 
-async function outputPrefix(output: string, sourcePath: string): Promise<string> {
-	const absolute = resolve(output);
-	let isDirectory = output.endsWith("/") || output.endsWith("\\");
-	try {
-		isDirectory = (await stat(absolute)).isDirectory();
-	} catch {
-		// A not-yet-existing path is treated as a prefix unless it ends in a separator.
-	}
-	if (isDirectory) {
-		await mkdir(absolute, { recursive: true });
-		return join(absolute, basename(sourcePath, extname(sourcePath)));
-	}
-	await mkdir(dirname(absolute), { recursive: true });
-	return absolute.replace(/\.png$/i, "");
-}
-
-function generatedPage(name: string, prefixName: string): number | undefined {
-	if (name === `${prefixName}.png`) return 1;
-	const match = name.match(new RegExp(`^${escapeRegex(prefixName)}-(\\d+)\\.png$`));
-	return match ? Number(match[1]) : undefined;
-}
-
-async function generatedPages(directory: string, prefixName: string): Promise<string[]> {
-	return (await readdir(directory))
-		.map((name) => ({ name, page: generatedPage(name, prefixName) }))
-		.filter((entry): entry is { name: string; page: number } => entry.page !== undefined)
-		.sort((a, b) => a.page - b.page)
-		.map(({ name }) => name);
-}
-
-async function clearGenerated(directory: string, prefixName: string): Promise<void> {
-	for (const name of await generatedPages(directory, prefixName)) {
-		await rm(join(directory, name), { force: true });
-	}
-}
-
 export async function renderPdfPages(
 	path: string,
 	output: string,
-	range: PageRange = {},
-	options?: RunCommandOptions,
+	{ firstPage = 1, lastPage = 100_000 }: PageRange = {},
+	options?: { signal?: AbortSignal },
 ): Promise<string[]> {
-	const source = resolve(path);
-	const prefix = await outputPrefix(output, source);
-	const directory = dirname(prefix);
-	const prefixName = basename(prefix);
-	const temporaryDirectory = await mkdtemp(join(directory, `.${prefixName}.`));
-	const temporaryPrefix = join(temporaryDirectory, prefixName);
+	if (
+		!Number.isSafeInteger(firstPage) ||
+		!Number.isSafeInteger(lastPage) ||
+		firstPage < 1 ||
+		lastPage < firstPage ||
+		lastPage > 100_000
+	)
+		throw new Error("PDF image page range must be within 1–100000");
+	const { signal } = options ?? {};
+	if (signal?.aborted) throw new Error("Operation aborted");
+	const absolute = resolve(output);
+	const asDirectory =
+		output.endsWith("/") ||
+		output.endsWith(sep) ||
+		(await stat(absolute).catch(() => undefined))?.isDirectory();
+	const directory = asDirectory ? absolute : dirname(absolute);
+	const prefixName = asDirectory
+		? basename(path, extname(path))
+		: basename(absolute).replace(/\.png$/i, "");
+	if (!prefixName) throw new Error("PDF image output needs a nonempty prefix");
+	const prefix = join(directory, prefixName);
+	await mkdir(directory, { recursive: true });
+	const stage = await mkdtemp(join(directory, ".pi-filler-images-"));
 	try {
-		const result = await runCommand(
-			"pdftocairo",
-			["-png", ...pageArgs(range), source, temporaryPrefix],
-			commandOptions(options, dirname(source)),
+		const count = await screenshotLiteParse(resolve(path), stage, firstPage, lastPage, signal);
+		const files = Array.from({ length: count }, (_, i) => `${prefix}-${firstPage + i}.png`);
+		const pattern = new RegExp(`^${escapeRegex(prefixName)}(?:-\\d+)?\\.png$`);
+		const previous = (await readdir(directory, { withFileTypes: true })).filter(({ name }) =>
+			pattern.test(name),
 		);
-		if (result.code !== 0) throw commandError(result, "pdftocairo");
-
-		const names = await generatedPages(temporaryDirectory, prefixName);
-		if (names.length === 0) throw new Error("pdftocairo produced no PNG files");
-		await clearGenerated(directory, prefixName);
-		for (const name of names) {
-			await rename(join(temporaryDirectory, name), join(directory, name));
+		if (previous.some((entry) => entry.isDirectory()))
+			throw new Error("A PDF image output path is a directory; use a fresh prefix");
+		if (signal?.aborted) throw new Error("Operation aborted");
+		for (const [i, file] of files.entries())
+			await rename(join(stage, `${firstPage + i}.png`), file);
+		for (const { name } of previous) {
+			const file = join(directory, name);
+			if (!files.includes(file)) await rm(file, { force: true });
 		}
-		return names.map((name) => join(directory, name));
+		return files;
 	} finally {
-		await rm(temporaryDirectory, { recursive: true, force: true });
+		await rm(stage, { recursive: true, force: true });
 	}
 }

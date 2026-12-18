@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T14:44:07Z",
+  "confirmedAt": "2026-12-18T15:32:15Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:0f1b83bbc3c7d166f5d0ca8b7c4eea97b267fdc1c7dac83856ea547f8789ea6c",
+      "fingerprint": "sha256:e88f8b32fa348c391f453154756fe20d5b492f58a3d2c3ee17083229755436c3",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T14:44:07Z",
-        "reason": "Recorded the user's PDF mutation preference and unresolved evidence-based rendering direction; implemented behavior is unchanged."
+        "at": "2026-12-18T15:32:15Z",
+        "reason": "Recorded the LiteParse image migration, Linux verification and production source-line impact."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:a2aa11561942a5f5df40b311442a7fdc2dafdf1cc207f869a81b80579be25559",
+      "fingerprint": "sha256:320913bb41a60b6ae3a422b065ef553286695df15783364fc1116cca12126517",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:32:14Z",
-        "reason": "Documented Tesseract preflight, staged data, isolated subprocess paths, and no claim of network sandboxing."
+        "at": "2026-12-18T15:32:15Z",
+        "reason": "Documented the shared static screenshot path, cancellation, limits, and output replacement."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:e6b6fa0860cdff7deeafa1cdd418e4374aeb4ef92d771d605671ca21feef06c4",
+      "fingerprint": "sha256:39f9f3dea0267bc50bec3f6ea681225355ddfe9bcf6766d888bc23da82dd0271",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:32:14Z",
-        "reason": "Synchronized the PDF OCR option, default, TESSDATA_PREFIX setup, and privacy limits."
+        "at": "2026-12-18T15:32:15Z",
+        "reason": "Synchronized image output names, selection limits, and CropBox, resolution, and form trade-offs."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:a1e535c3f0f3a2afa8d71459ead460b694c3adb8ab173cdd96717d6076a44f0d",
+      "fingerprint": "sha256:b2aa556a70c0f51e7228150477ee2956007137e4396f6ae02b58d1c584e40627",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:32:14Z",
-        "reason": "Recorded optional OCR for PDF text read and search."
+        "at": "2026-12-18T15:32:15Z",
+        "reason": "Recorded the renderer replacement and changed image behavior."
       }
     }
   ]

@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { withFileMutationQueue as queueFileMutation } from "@earendil-works/pi-coding-agent";
@@ -289,18 +289,18 @@ export const fillerSchema = Type.Object(
 			Type.Enum(["text", "formatting", "image", "structure", "review", "comments"], {
 				type: "string",
 				description:
-					"PDF comments returns the full unpaginated list including sensitive authors, text, and reply links; otherwise read/search representation",
+					"image: LiteParse PNG screenshots at 96 DPI, using the PDF CropBox; AcroForm appearances may be missing, and PDF actions are not run. PDF comments: full unpaginated list including sensitive authors, text, and reply links",
 			}),
 		),
 		path: Type.String({
 			description:
-				"Input path: document for read/search/patch/compose; PDF text read/search and new PDF highlights require a regular PDF at most 32 MiB; Markdown source for DOCX/PPTX write; template for XLSX write; DOCX/PPTX/XLSX source for PDF export",
+				"Input path: document for read/search/patch/compose; PDF text/image read, search, and new PDF highlights require a regular PDF at most 32 MiB (also applies to the temporary PDF for Office images); Markdown source for DOCX/PPTX write; template for XLSX write; DOCX/PPTX/XLSX source for PDF export",
 			minLength: 1,
 		}),
 		output: Type.Optional(
 			Type.String({
 				description:
-					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. For view=image, an existing output directory/PNG prefix; successful reads replace all matching prefix images, even outside the selected page range; use a fresh prefix",
+					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. Required for view=image: output directory (existing or ending in /) or PNG prefix; writes prefix-N.png (physical page N), not inline images. Successful reads replace all matching prefix images, even outside the selected page range; use a fresh prefix",
 				minLength: 1,
 			}),
 		),
@@ -532,14 +532,14 @@ export const fillerSchema = Type.Object(
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
-					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. PDF text reads/searches default to 1; maximum 100000",
+					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. Defaults to 1; maximum 100000",
 				minimum: 1,
 			}),
 		),
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. PDF text reads/searches default to all remaining pages; maximum 100000",
+					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. Defaults to all remaining pages; maximum 100000. Image reads fail above 20 selected pages or 64 MiB total PNG output",
 				minimum: 1,
 			}),
 		),
@@ -909,28 +909,35 @@ export async function executeFiller(
 		return { text: JSON.stringify(result, null, 2), details: { ...result } };
 	}
 
-	if (isOfficeImageRead(input)) {
+	if (input.view === "image") {
 		const output = normalizePath(input.output ?? "", cwd);
-		const temporary = await mkdtemp(join(tmpdir(), `pi-filler-${input.format}-`));
-		const options = { signal, hideErrorDiagnostics: input.format === "xlsx" };
+		const destination =
+			input.output?.endsWith("/") || input.output?.endsWith(sep) ? `${output}/` : output;
+		if (signal?.aborted) throw new Error("Operation aborted");
+		const temporary = isOfficeImageRead(input)
+			? await mkdtemp(join(tmpdir(), `pi-filler-${input.format}-`))
+			: undefined;
+		let pdf = path;
 		try {
-			const converted = await runCommand(
-				"libreoffice",
-				[
-					`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
-					"--headless",
-					"--convert-to",
-					"pdf",
-					"--outdir",
-					temporary,
-					path,
-				],
-				{ ...options, cwd: temporary },
-			);
-			if (converted.code !== 0) throw commandError(converted, "libreoffice");
-			const pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
+			if (temporary) {
+				const converted = await runCommand(
+					"libreoffice",
+					[
+						`-env:UserInstallation=${pathToFileURL(join(temporary, "profile")).href}`,
+						"--headless",
+						"--convert-to",
+						"pdf",
+						"--outdir",
+						temporary,
+						path,
+					],
+					{ signal, hideErrorDiagnostics: input.format === "xlsx", cwd: temporary },
+				);
+				if (converted.code !== 0) throw commandError(converted, "libreoffice");
+				pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
+			}
 			const files = await withFileMutationQueue(output, () =>
-				renderPdfPages(pdf, output, range, options),
+				renderPdfPages(pdf, destination, range, { signal }),
 			);
 			const unit = input.format === "pptx" ? "slide" : "page";
 			return {
@@ -938,7 +945,7 @@ export async function executeFiller(
 				details: { files },
 			};
 		} finally {
-			await rm(temporary, { recursive: true, force: true });
+			if (temporary) await rm(temporary, { recursive: true, force: true });
 		}
 	}
 
@@ -1155,34 +1162,23 @@ export async function executeFiller(
 			details: { commentCount: comments.length },
 		};
 	}
-	if (input.view === "text") {
-		const result = await readPdfText(path, range, { signal, ocr: input.ocr });
-		const notice =
-			result.lastPage === null
-				? `[No pages returned; requested first page ${result.firstPage} exceeds total pages ${result.totalPages}.]`
-				: result.truncation.truncated
-					? `[PDF text truncated; selected pages ${result.firstPage}–${result.lastPage} are not fully shown. Reread from page ${result.continuationPage} with a smaller range; if one page still truncates, inspect its image.]`
-					: "";
-		return {
-			text: notice ? `${notice}${result.text ? `\n\n${result.text}` : ""}` : result.text,
-			details: {
-				truncation: result.truncation,
-				pagination: result.pagination,
-				totalPages: result.totalPages,
-				firstPage: result.firstPage,
-				lastPage: result.lastPage,
-				continuationPage: result.continuationPage,
-			},
-		};
-	}
-
-	const output = normalizePath(input.output ?? "", cwd);
-	const result = await withFileMutationQueue(output, () =>
-		renderPdfPages(path, output, range, { signal }),
-	);
+	const result = await readPdfText(path, range, { signal, ocr: input.ocr });
+	const notice =
+		result.lastPage === null
+			? `[No pages returned; requested first page ${result.firstPage} exceeds total pages ${result.totalPages}.]`
+			: result.truncation.truncated
+				? `[PDF text truncated; selected pages ${result.firstPage}–${result.lastPage} are not fully shown. Reread from page ${result.continuationPage} with a smaller range; if one page still truncates, inspect its image.]`
+				: "";
 	return {
-		text: `Rendered ${result.length} page image${result.length === 1 ? "" : "s"}:\n${result.join("\n")}`,
-		details: { files: result },
+		text: notice ? `${notice}${result.text ? `\n\n${result.text}` : ""}` : result.text,
+		details: {
+			truncation: result.truncation,
+			pagination: result.pagination,
+			totalPages: result.totalPages,
+			firstPage: result.firstPage,
+			lastPage: result.lastPage,
+			continuationPage: result.continuationPage,
+		},
 	};
 }
 
@@ -1206,7 +1202,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"For final PDF export use format pdf, action export, path (DOCX/PPTX/XLSX), distinct output (.pdf), and no view. DOCX prefers WordCraft in strict mode: when WordCraft is used, ask if the required wordcraft_review choice is unclear, clean (no printed review markup) or markup (requests printed comments and revisions). XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice. Select export_backend explicitly only when intended: wordcraft for DOCX, gridcraft for XLSX, libreoffice for all (no wordcraft_review). LibreOffice fallback is only for a missing CLI on POSIX with no explicit backend or review request. Do not silently retry failed exports with another renderer.",
 			"PDF export reports the actual backend/version, pageCount, output and warnings, not document contents or XLSX diagnostics. Page count does not guarantee content coverage or Microsoft Office fidelity. LibreOffice may print hidden content; XLSX renderers may recalculate formulas. Do not read private workbook or PDF contents into model context just to export. Review the PDF locally before sharing, including pagination, overflow and review visibility. Clean is not sanitization. Cleanup failure means private temporary files may remain.",
 			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Output must not alias any input, including references and CSV, except the primary input with overwrite_original: true. For in-place writes, use the primary input path.",
-			"For filler image output, use an existing directory or PNG prefix; the operation creates numbered page/slide images, not one final PNG. Success replaces all matching prefix images, even outside the requested range; use a fresh prefix to retain earlier renders. DOCX, PPTX, and XLSX images convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page select resulting pages.",
+			"For image output (view=image), use a directory (existing or ending in /) or PNG prefix. Success replaces all matching prefix images, even outside the selected range; use a fresh prefix to retain earlier images. DOCX, PPTX, and XLSX convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page are 1-based inclusive, default to the whole PDF, and may select at most 20 existing pages per call. The original or temporary PDF must fit 32 MiB; PNGs must fit 64 MiB total. LiteParse screenshots use the CropBox at 96 DPI; form appearances may be missing and PDF actions are not run. Use a separate viewer if you need the MediaBox, form fidelity, or higher resolution.",
 			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. Text conversion uses pandoc (or Weavon on PATH as pandoc): DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps selected CSV ordinals or exact headers to unique absolute XLSX columns. Positive decimal keys without leading zeros are ordinals, not headers; header mapping requires has_header=true and unique CSV headers. Sheet names are case-sensitive for writes and formatting patches, case-insensitive for formula patches.",
 			"When an XLSX write or patch can perform the requested deterministic transformation without inspecting CSV or cell contents, do not read those contents into model context merely to carry out the transformation. Processing stays local and results do not return cell or CSV contents.",
 			"For filler patches, provide a new output path plus DOCX patches or docx_layout, PPTX pptx_patches, or XLSX sheet, A1-style range, and xlsx_patches. PPTX text replacements target slide text paragraphs and may name a 1-based slide. dry_run: true still requires output but does not create or replace it.",

@@ -21,14 +21,21 @@
 
 ### Changed
 
+- PDF and Office page images use LiteParse screenshots instead of
+  `pdftocairo`. They use CropBox framing at 96 DPI, may omit form
+  appearances, and do not run PDF actions. Office images still convert
+  through LibreOffice. PNG names use unpadded physical page numbers.
+  Image reads now require a PDF within 32 MiB and limit each call to 20
+  selected pages and 64 MiB total PNG output; narrow the range as
+  needed.
 - PDF search now uses LiteParse's extracted text and no longer requires
   pdfgrep. Patterns use Unicode JavaScript regex syntax; use
   `literal: true` for exact strings. Counts cover every matching line in
   the selected pages even when excerpts are truncated.
 - New PDF highlights use approximate LiteParse native-text word boxes
   instead of `pdftotext`. Phrases can cross lines; placement is not
-  guaranteed. Unusable geometry is rejected. Poppler is still used for
-  image rendering, and `pdftotext` remains in Office integration tests.
+  guaranteed. Unusable geometry is rejected. `pdftotext` remains only in
+  Office integration tests.
 - Use ordinary temporary copies for Office PDF export and a targeted
   XLSX print-area check instead of ZIP repacking and print-plan
   validation. Preserve atomic publication and report cleanup failures.
