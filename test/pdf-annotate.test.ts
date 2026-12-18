@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -252,6 +252,35 @@ test("adds owned highlight comments, lists them, and edits them in place", async
 		assert.match(text.stdout.toString("utf8"), /quarterly revenue/);
 		const leftovers = (await readdir(directory)).filter((name) => name.endsWith(".tmp"));
 		assert.deepEqual(leftovers, []);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("rejects output aliases without changing the source, including dry runs", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-alias-"));
+	try {
+		const realDir = join(directory, "real");
+		const linkedDir = join(directory, "linked");
+		await mkdir(realDir);
+		await symlink(realDir, linkedDir, "dir");
+		const input = join(realDir, "input.pdf");
+		const hardlink = join(directory, "hardlink.pdf");
+		const symlinkPath = join(directory, "symlink.pdf");
+		await makePdf(input, { foreignHighlight: true });
+		await link(input, hardlink);
+		await symlink(input, symlinkPath);
+		const before = await readFile(input);
+		const id = (await listPdfComments(input))[0]?.id ?? "";
+		for (const output of [input, join(linkedDir, "input.pdf"), hardlink, symlinkPath]) {
+			for (const dryRun of [false, true]) {
+				await assert.rejects(
+					() => annotatePdf(input, output, { edits: [{ id, comment: "changed" }] }, dryRun),
+					/Output (must differ from every input|aliases an input)/,
+				);
+				assert.deepEqual(await readFile(input), before);
+			}
+		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

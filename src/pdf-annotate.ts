@@ -11,6 +11,7 @@ import {
 	PDFRef,
 	PDFString,
 } from "@cantoo/pdf-lib";
+import { distinct } from "./output-path.js";
 import { commandError, type RunCommandOptions, runCommand } from "./process.js";
 
 export interface PdfComment {
@@ -336,6 +337,7 @@ export async function annotatePdf(
 	const comments = changes.comments ?? [];
 	const edits = changes.edits ?? [];
 	const source = resolve(path);
+	if (output) await distinct(output, [source]);
 	const bytes = await readFile(source);
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	assertSupportedDocument(doc, doc.getPageCount(), comments);
