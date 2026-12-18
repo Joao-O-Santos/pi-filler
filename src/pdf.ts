@@ -15,6 +15,7 @@ export interface PdfTextResult {
 	totalPages: number;
 	firstPage: number;
 	lastPage: number | null;
+	continuationPage: number | null;
 	pagination: "original";
 }
 
@@ -82,12 +83,20 @@ export async function readPdfText(
 		if (first + 99 >= totalPages) break;
 	}
 	const truncation = truncateHead(chunks.join("\n\n"));
+	let visibleLength = 0;
+	let continuationPage = firstPage;
+	for (const [index, chunk] of chunks.entries()) {
+		if (visibleLength >= truncation.content.length) break;
+		continuationPage = firstPage + index;
+		visibleLength += chunk.length + 2;
+	}
 	return {
 		text: truncation.content,
 		truncation,
 		totalPages,
 		firstPage,
 		lastPage: firstPage <= totalPages ? Math.min(requestedLast, totalPages) : null,
+		continuationPage: truncation.truncated ? continuationPage : null,
 		pagination: "original",
 	};
 }

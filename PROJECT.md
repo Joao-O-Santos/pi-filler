@@ -333,6 +333,17 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
+LiteParse result and runtime fixes passed `make verify` (297 tests
+passed, none skipped in each run, 98.17% line and 97.71% function
+coverage) with a local docxquisite launcher; `make site` passed. The
+installed Pi CLI uses a Node shebang; its package also defines a
+Bun-compiled binary. The helper now uses Node on PATH instead of
+assuming Pi's executable is Node. Synthetic tests cover past-end and
+truncated notices, continuation, and a missing parser dependency without
+forwarding diagnostics. Native addon availability was exercised only on
+Linux x64 glibc; other platforms and a standalone Pi binary were not
+tested.
+
 LiteParse PDF viewing passed `make verify` (295 tests passed, none
 skipped in each run, 98.15% line and 97.71% function coverage) with a
 local docxquisite launcher; `make site` passed. Synthetic tests include

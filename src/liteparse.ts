@@ -31,7 +31,7 @@ export async function extractLiteParse(
 		throw new Error("Invalid PDF extraction request");
 	}
 	const result = await runCommand(
-		process.execPath,
+		"node",
 		[fileURLToPath(new URL("./liteparse-helper.mjs", import.meta.url))],
 		{
 			stdin: JSON.stringify({ path, firstPage, lastPage }),
@@ -41,6 +41,10 @@ export async function extractLiteParse(
 			hideErrorDiagnostics: true,
 		},
 	);
+	if (result.code === 2)
+		throw new Error(
+			"LiteParse or its native addon is unavailable; reinstall optional dependencies for a supported platform",
+		);
 	if (result.code !== 0) throw new Error("PDF extraction failed");
 	let parsed: LiteParseResult;
 	try {

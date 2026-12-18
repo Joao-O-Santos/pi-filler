@@ -1,5 +1,12 @@
 import { open } from "node:fs/promises";
-import { LiteParse } from "@llamaindex/liteparse";
+
+// Reserve exit code 2 for an unavailable parser or native addon. Never forward diagnostics.
+let LiteParse;
+try {
+	({ LiteParse } = await import("@llamaindex/liteparse"));
+} catch {
+	process.exit(2);
+}
 
 // The parent bounds execution and output; never forward parser diagnostics.
 try {

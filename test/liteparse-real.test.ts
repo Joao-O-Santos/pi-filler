@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { chmod, copyFile, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
-import { extractLiteParse } from "../src/liteparse.js";
 import { executeFiller } from "../src/index.js";
+import { extractLiteParse } from "../src/liteparse.js";
 
 test("PDF viewing batches pages and reports bounded output", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "liteparse-view-"));
@@ -24,7 +25,7 @@ test("PDF viewing batches pages and reports bounded output", async () => {
 		assert.doesNotMatch(selected.text, /## Physical page 99/);
 		assert.match(selected.text, /## Physical page 101/);
 		const empty = await executeFiller({ path: "pages.pdf", first_page: 102 }, dir);
-		assert.equal(empty.text, "");
+		assert.match(empty.text, /No pages returned; requested first page 102 exceeds total pages 101/);
 		assert.equal(empty.details.lastPage, null);
 		const abort = new AbortController();
 		abort.abort();
@@ -56,8 +57,48 @@ test("PDF viewing reports text truncation without losing page metadata", async (
 		assert.equal(result.details.totalPages, 40);
 		assert.equal(result.details.lastPage, 40);
 		assert.equal((result.details.truncation as { truncated: boolean }).truncated, true);
-		assert.ok(Buffer.byteLength(result.text) <= 50 * 1024);
+		assert.match(result.text, /PDF text truncated; selected pages 1–40 are not fully shown/);
+		assert.equal(typeof result.details.continuationPage, "number");
+		assert.match(result.text, new RegExp(`Reread from page ${result.details.continuationPage}`));
 	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("missing LiteParse dependency exits without leaking diagnostics", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-missing-"));
+	try {
+		const helper = join(dir, "helper.mjs");
+		await copyFile(new URL("../src/liteparse-helper.mjs", import.meta.url), helper);
+		assert.throws(
+			() => execFileSync(process.execPath, [helper], { input: "{}" }),
+			(error: unknown) => {
+				assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
+				assert.equal(error.status, 2);
+				assert.equal(String(error.stderr), "");
+				return true;
+			},
+		);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("native dependency failure is actionable and suppresses diagnostics", async () => {
+	if (process.platform === "win32") return;
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-node-"));
+	const previous = process.env.PATH;
+	try {
+		const node = join(dir, "node");
+		await writeFile(node, "#!/bin/sh\necho 'private /sensitive/path' >&2\nexit 2\n");
+		await chmod(node, 0o755);
+		process.env.PATH = dir;
+		await assert.rejects(extractLiteParse("/private/file.pdf", { firstPage: 1, lastPage: 1 }), {
+			message:
+				"LiteParse or its native addon is unavailable; reinstall optional dependencies for a supported platform",
+		});
+	} finally {
+		process.env.PATH = previous;
 		await rm(dir, { recursive: true, force: true });
 	}
 });

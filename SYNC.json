@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T13:09:29Z",
+  "confirmedAt": "2026-12-18T13:15:06Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:26e693efa6f2e10dc6994484a8220fb746ca111a05bf0310121c976ef004f36e",
+      "fingerprint": "sha256:60812b971eaa1f77709dfd95cf68b9f06aa4660b507a9f12d0c23e42b31629fb",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T13:09:29Z",
-        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
+        "at": "2026-12-18T13:15:06Z",
+        "reason": "Documented PDF truncation, runtime and native dependency recovery."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:375450b35283a3f5db89b558ff2f39a07c6f087c63daacf6f44f913ee6a4d4e0",
+      "fingerprint": "sha256:045809dc1e1fe8a5fbc45d5030ae5bb6fdc408e15ec8b75b758cefb9a53ce130",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:09:29Z",
-        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
+        "at": "2026-12-18T13:15:06Z",
+        "reason": "Documented PDF truncation, runtime and native dependency recovery."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:02c72f3de520f83f130ce540ede1034bb0af88304ea3e00a9f3565dc1a1d24a1",
+      "fingerprint": "sha256:4a0bb23a7b6790e5567500cc8f4b596b1e8b53223a3be63753cb3eeb57ec7e6b",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:09:29Z",
-        "reason": "Documented LiteParse PDF text viewing and bounded physical-page selection."
+        "at": "2026-12-18T13:15:06Z",
+        "reason": "Documented PDF truncation, runtime and native dependency recovery."
       }
     },
     {

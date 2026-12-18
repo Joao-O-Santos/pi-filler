@@ -150,7 +150,15 @@ inputs.
   The default selects all pages; inclusive `first_page` defaults to 1
   and `last_page` to the end. Details report `totalPages`, selected
   `firstPage`, and actual `lastPage` (null if beyond the end), plus byte
-  truncation metadata. Page numbers are physical, not printed labels.
+  truncation metadata. A truncated result says so in the text and gives
+  a continuation page to reread; `lastPage` describes the selection, not
+  visible coverage. If one page still truncates, inspect its image. A
+  past-end selection explicitly reports that no pages were returned.
+  Page numbers are physical, not printed labels. PDF text reads require
+  `node` on PATH and LiteParse's optional native addon. Current upstream
+  distributes addons for macOS and Windows x64/arm64, Linux glibc
+  x64/arm64, and Linux musl x64; other platforms may not work. Reinstall
+  optional dependencies on the target platform if the addon is missing.
   Selection is bounded to 100,000 pages and extracted text to 32 MiB;
   narrower ranges can recover from the latter limit. PDFs are limited to
   32 MiB; individual batches of 100 pages have a 30-second timeout and

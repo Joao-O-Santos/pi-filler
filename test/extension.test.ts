@@ -5,8 +5,8 @@ import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { unzipSync, zipSync } from "fflate";
 import { PDFDocument } from "@cantoo/pdf-lib";
+import { unzipSync, zipSync } from "fflate";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import extension, { executeFiller, fillerSchema, normalizePath } from "../src/index.js";
 import { readDocxText, searchDocx, writeDocx } from "../src/pandoc.js";
@@ -169,6 +169,7 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.first_page?.description), /DOCX\/PPTX\/XLSX image read/);
 	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /LiteParse without OCR.*physical pages.*original pagination/.test(guideline)));
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /reread from its indicated page.*single page truncates/.test(guideline)));
 	assert.match(String(properties.dry_run?.description), /output remains required/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX structure or image/.test(guideline)));
 	assert.ok(
@@ -186,7 +187,7 @@ test("extension registers one self-describing filler tool", () => {
 	);
 	assert.ok(
 		registered?.promptGuidelines?.some((guideline) =>
-			/DOCX\/PPTX search may.*PDF text or search/.test(guideline),
+			/DOCX\/PPTX search may.*PDF text may be truncated/.test(guideline),
 		),
 	);
 	assert.equal(properties.track_changes?.default, "accept");

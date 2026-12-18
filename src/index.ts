@@ -5,8 +5,8 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	DEFAULT_MAX_BYTES,
-	truncateHead,
 	withFileMutationQueue as queueFileMutation,
+	truncateHead,
 } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type DocxPatchSet, inspectDocx, inspectDocxReview, patchDocx } from "./docx.js";
@@ -1149,14 +1149,21 @@ export async function executeFiller(
 	}
 	if (input.view === "text") {
 		const result = await readPdfText(path, range, { signal });
+		const notice =
+			result.lastPage === null
+				? `[No pages returned; requested first page ${result.firstPage} exceeds total pages ${result.totalPages}.]`
+				: result.truncation.truncated
+					? `[PDF text truncated; selected pages ${result.firstPage}–${result.lastPage} are not fully shown. Reread from page ${result.continuationPage} with a smaller range; if one page still truncates, inspect its image.]`
+					: "";
 		return {
-			text: result.text,
+			text: notice ? `${notice}${result.text ? `\n\n${result.text}` : ""}` : result.text,
 			details: {
 				truncation: result.truncation,
 				pagination: result.pagination,
 				totalPages: result.totalPages,
 				firstPage: result.firstPage,
 				lastPage: result.lastPage,
+				continuationPage: result.continuationPage,
 			},
 		};
 	}
@@ -1198,7 +1205,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"Use filler XLSX patch with sheet and either xlsx_formula {cell, formula} or xlsx_formulas [{cell, formula}, ...], mutually exclusive with each other and range/xlsx_patches. Alternatively use xlsx_formula_sheets [{sheet, formulas:[{cell, formula}, ...]}, ...] without sheet/xlsx_formula/xlsx_formulas/range/xlsx_patches for one atomic multi-worksheet edit: 1–1000 total targets, unique case-insensitive resolved worksheets; returns sheets with normalized cells and per-sheet formulaCount plus total formulaCount. Batches contain 1–1000 explicit cells on one sheet, with no duplicate case-normalized addresses; every target is validated before atomic publication. Creates absent cells or replaces existing values/formulas, preserving styles. cell must be one explicit unmerged A1 address; formula must start with =, have a nonblank body, use valid XML characters without CR, and be at most 8192 UTF-16 code units. Batch results contain normalized cells and formulaCount, never values/formulas. Requires output (distinct unless overwrite_original is true); dry_run preserves output. Stores an ordinary formula without evaluating it, requests full automatic recalculation on open, and leaves other formula caches unchanged (possibly stale). Conventional xl/calcChain.xml calculation order caches are discarded with their relationship/content type (included in changedParts); nonstandard or ambiguous chains are rejected. This does not calculate dependent caches. Signed packages, shared/array/dataTable formulas, ambiguous rows/cells, and unsupported formula metadata are rejected. Formula and workbook values stay local and are not returned.",
 			"For near-final DOCX files where fidelity and preserving unrelated package parts matter, prefer tracked_replace over conversion round-trips when a supported tracked text edit is suitable; it is not a renderer or general editor and does not support untracked edits or guarantee Word fidelity. DOCX patch alternatively accepts exactly one tracked_replace {old, new, author, expected_sha256?}, not patches. Requires independently installed docxquisite on PATH and a distinct output (an existing output is replaced on success), no view or dry_run (even false). old and author must be nonempty; empty new deletes. The optional source SHA-256 is lowercase 64 hex. Restricted to one unique single-run main-story match; existing revisions and complex documents may be rejected. Processing stays local; requested text/author and toolkit diagnostics are not returned. Structural checks do not prove Word rendering. Transport/protocol failure may leave an output: inspect it before retrying; no automatic cleanup or retry.",
 			"For filler DOCX text reads/searches, track_changes defaults to accept; use reject for the pre-edit text or all for insertion/deletion spans and comments. This selects an extraction view, not native Word acceptance/rejection. For filler defaults, PDF queries are regular expressions by default; use literal: true for literal text. XLSX writes skip a header and preserve text by default.",
-			"For filler results, DOCX/PPTX search may be truncated; narrow its query. PDF text or search may be truncated; narrow its page range or query.",
+			"For filler results, DOCX/PPTX search may be truncated; narrow its query. PDF text may be truncated; follow the in-content notice and reread from its indicated page, or inspect an image if a single page truncates. PDF search may be truncated; narrow its page range or query.",
 		],
 		parameters: fillerSchema,
 		async execute(_toolCallId, input, signal, _onUpdate, ctx: ExtensionContext) {

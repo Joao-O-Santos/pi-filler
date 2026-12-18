@@ -104,14 +104,21 @@ including empty pages, and OCR disabled. Text reads default to all
 pages, batching up to 100 pages at a time; inclusive selection is
 limited to 100,000 pages. Details report original pagination, total page
 count, selected first and actual last page (null for an empty
-selection), and output truncation. Extracted text over 32 MiB fails
-rather than silently dropping pages; select a smaller range. Each Node
-subprocess reads regular PDFs up to 32 MiB, has a 10 MiB output cap and
-a 30-second timeout. Errors suppress source paths and parser
-diagnostics. Cancellation terminates the direct child. Extraction is
-lossy and is not a sandbox or a guarantee of content coverage.
-Concurrent source changes are not locked; a changed page count across
-batches fails.
+selection), and output truncation. The last page describes selection,
+not visible coverage. Truncated content includes a notice and a page to
+reread (possibly partially shown); a single oversized page requires
+image inspection. Past-end selections explicitly report no pages. The
+helper runs `node` from PATH, including when Pi is a standalone binary.
+A parser import failure has a distinct path-free optional-addon recovery
+message. LiteParse currently distributes native addons for macOS and
+Windows x64/arm64, Linux glibc x64/arm64, and Linux musl x64; other
+platforms may not work. Extracted text over 32 MiB fails rather than
+silently dropping pages; select a smaller range. Each Node subprocess
+reads regular PDFs up to 32 MiB, has a 10 MiB output cap and a 30-second
+timeout. Errors suppress source paths and parser diagnostics.
+Cancellation terminates the direct child. Extraction is lossy and is not
+a sandbox or a guarantee of content coverage. Concurrent source changes
+are not locked; a changed page count across batches fails.
 
 Search uses `pdfgrep` so matches remain page-aware and may be restricted
 to a page range. Literal search uses pdfgrep's fixed-string mode.
