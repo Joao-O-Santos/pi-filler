@@ -109,11 +109,9 @@ be positive, and `first_page` cannot exceed `last_page`. Use
 `start_cell` like `A2` and `range` like `A2:D10`; a range may also be
 one cell.
 
-PDF search interprets `query` as a regular expression by default; set
-`literal: true` for literal text. It is case-sensitive unless
-`ignore_case: true` is set. XLSX writes skip the first CSV record by
-default and preserve fields as text by default. `dry_run: true` still
-requires `output`, but it does not create or replace it.
+XLSX writes skip the first CSV record by default and preserve fields as
+text by default. `dry_run: true` still requires `output`, but it does
+not create or replace it.
 
 Example calls:
 
@@ -154,16 +152,29 @@ inputs.
   a continuation page to reread; `lastPage` describes the selection, not
   visible coverage. If one page still truncates, inspect its image. A
   past-end selection explicitly reports that no pages were returned.
-  Page numbers are physical, not printed labels. PDF text reads require
-  `node` on PATH and LiteParse's optional native addon. Current upstream
-  distributes addons for macOS and Windows x64/arm64, Linux glibc
-  x64/arm64, and Linux musl x64; other platforms may not work. Reinstall
-  optional dependencies on the target platform if the addon is missing.
-  Selection is bounded to 100,000 pages and extracted text to 32 MiB;
-  narrower ranges can recover from the latter limit. PDFs are limited to
-  32 MiB; individual batches of 100 pages have a 30-second timeout and
-  10 MiB subprocess output limit. Extraction is lossy, may omit non-text
-  content, and is not OCR; inspect images when uncertain.
+  Page numbers are physical, not printed labels. PDF text reads and
+  searches require `node` on PATH and LiteParse's optional native addon.
+  Current upstream distributes addons for macOS and Windows x64/arm64,
+  Linux glibc x64/arm64, and Linux musl x64; other platforms may not
+  work. Reinstall optional dependencies on the target platform if the
+  addon is missing. Selection is bounded to 100,000 pages and extracted
+  text to 32 MiB; narrower ranges can recover from the latter limit.
+  PDFs are limited to 32 MiB; individual batches of 100 pages have a
+  30-second timeout and 10 MiB subprocess output limit. Extraction is
+  lossy, may omit non-text content, and is not OCR; inspect images when
+  uncertain.
+- Search matches individual lines of LiteParse's extracted PDF text
+  without OCR. It scans all physical pages by default; `first_page` and
+  `last_page` select an inclusive range (maximum 100,000). `query` is a
+  Unicode JavaScript regular expression by default (not pdfgrep syntax);
+  use `literal: true` for literal text and `ignore_case: true` to ignore
+  case. Queries are limited to 8,192 UTF-16 code units. Results include
+  `page N:` excerpts and a count of all matching lines, even when
+  excerpts are truncated (2,000 lines or 50 KiB). The local cancellable
+  child takes the path and query over stdin, not command arguments. It
+  limits input PDFs to 32 MiB and the whole search to 30 seconds; limit
+  failures return no partial results. Select fewer pages or simplify the
+  regex if a search times out.
 - Comments (`patch`, `pdf_comments`) add highlight annotations with
   comment text and an author to existing text. Each item names a 1-based
   `page`, an exact case-sensitive `text` phrase that must match exactly
@@ -701,7 +712,6 @@ Required for the corresponding operations:
   not install or download it;
 - `pdftotext` for PDF comment anchoring;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
-- `pdfgrep` for page-aware PDF search; and
 - separately installed `docxquisite` on `PATH` for DOCX tracked
   replacement only.
 

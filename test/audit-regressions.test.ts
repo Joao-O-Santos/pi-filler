@@ -6,7 +6,7 @@ import test from "node:test";
 import { zipSync } from "fflate";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import { executeFiller, normalizePath } from "../src/index.js";
-import { renderPdfPages, searchPdf } from "../src/pdf.js";
+import { renderPdfPages } from "../src/pdf.js";
 import { runCommand } from "../src/process.js";
 
 function xml(value: string): Uint8Array {
@@ -46,64 +46,6 @@ async function exists(path: string): Promise<boolean> {
 		return false;
 	}
 }
-
-test("PDF search honors page ranges and fixed-string mode", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "pi-filler-audit-pdf-"));
-	const log = join(directory, "pdfgrep-args");
-	await executable(
-		join(directory, "pdfgrep"),
-		`#!/bin/sh\nprintf '%s\\n' "$@" > "$PDFGREP_LOG"\nprintf 'fixture.pdf:2:Needle found\\n'\n`,
-	);
-	const input = join(directory, "fixture.pdf");
-	await writeFile(input, "fixture");
-	const env = {
-		...process.env,
-		PATH: `${directory}:${process.env.PATH ?? ""}`,
-		PDFGREP_LOG: log,
-	};
-
-	const result = await searchPdf(input, "Needle.*", {
-		env,
-		literal: true,
-		firstPage: 2,
-		lastPage: 4,
-	});
-	assert.equal(result.matchCount, 1);
-	assert.equal(result.text, "page 2: Needle found");
-	const args = await readFile(log, "utf8");
-	assert.match(args, /--with-filename/);
-	assert.match(args, /--fixed-strings/);
-	assert.match(args, /--page-range\n2-4/);
-});
-
-test("PDF search honors one-sided page ranges", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "pi-filler-audit-range-"));
-	const log = join(directory, "pdfgrep-args");
-	await executable(
-		join(directory, "pdfgrep"),
-		`#!/bin/sh\nprintf '%s\\n' "$@" > "$PDFGREP_LOG"\nprintf 'fixture.pdf:3:Needle found\\n'\n`,
-	);
-	const input = join(directory, "fixture.pdf");
-	await writeFile(input, "fixture");
-	const env = {
-		...process.env,
-		PATH: `${directory}:${process.env.PATH ?? ""}`,
-		PDFGREP_LOG: log,
-	};
-
-	await searchPdf(input, "Needle", { env, firstPage: 3 });
-	assert.match(await readFile(log, "utf8"), /--page-range\n3-2147483647/);
-});
-
-test("PDF search rejects malformed command output", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "pi-filler-audit-output-"));
-	await executable(join(directory, "pdfgrep"), "#!/bin/sh\nprintf 'unexpected\\n'\n");
-	const input = join(directory, "fixture.pdf");
-	await writeFile(input, "fixture");
-	const env = { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` };
-
-	await assert.rejects(() => searchPdf(input, "Needle", { env }), /Unexpected pdfgrep output/);
-});
 
 test("failed PDF rendering preserves previous output", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-audit-render-"));

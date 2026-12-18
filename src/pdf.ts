@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { type TruncationResult, truncateHead } from "@earendil-works/pi-coding-agent";
-import { extractLiteParse } from "./liteparse.js";
+import { extractLiteParse, searchLiteParse } from "./liteparse.js";
 import { commandError, type RunCommandOptions, runCommand } from "./process.js";
 
 export interface PageRange {
@@ -19,25 +19,11 @@ export interface PdfTextResult {
 	pagination: "original";
 }
 
-export interface PdfSearchResult {
-	matchCount: number;
-	text: string;
-}
-
-const PDFGREP_MAX_PAGE = 2_147_483_647;
-
 function pageArgs(range: PageRange): string[] {
 	const args: string[] = [];
 	if (range.firstPage !== undefined) args.push("-f", String(range.firstPage));
 	if (range.lastPage !== undefined) args.push("-l", String(range.lastPage));
 	return args;
-}
-
-function searchPageArgs(range: PageRange): string[] {
-	if (range.firstPage === undefined && range.lastPage === undefined) return [];
-	const first = range.firstPage ?? 1;
-	const last = range.lastPage ?? PDFGREP_MAX_PAGE;
-	return ["--page-range", first === last ? String(first) : `${first}-${last}`];
 }
 
 function commandOptions(options: RunCommandOptions | undefined, cwd: string): RunCommandOptions {
@@ -105,31 +91,12 @@ function escapeRegex(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function parseSearchOutput(output: string): string[] {
-	return output
-		.split(/\r?\n/)
-		.filter(Boolean)
-		.map((line) => {
-			const match = line.match(/:(\d+):(.*)$/);
-			if (!match) throw new Error(`Unexpected pdfgrep output: ${line}`);
-			return `page ${match[1]}: ${match[2] ?? ""}`;
-		});
-}
-
-export async function searchPdf(
+export function searchPdf(
 	path: string,
 	query: string,
-	options: RunCommandOptions & PageRange & { ignoreCase?: boolean; literal?: boolean } = {},
-): Promise<PdfSearchResult> {
-	const source = resolve(path);
-	const args = ["--color", "never", "--with-filename", "--page-number", ...searchPageArgs(options)];
-	if (options.ignoreCase) args.push("--ignore-case");
-	if (options.literal) args.push("--fixed-strings");
-	args.push("--", query, source);
-	const result = await runCommand("pdfgrep", args, commandOptions(options, dirname(source)));
-	if (result.code !== 0 && result.code !== 1) throw commandError(result, "pdfgrep");
-	const matches = parseSearchOutput(result.stdout.toString("utf8"));
-	return { matchCount: matches.length, text: matches.join("\n") };
+	options: PageRange & { signal?: AbortSignal; ignoreCase?: boolean; literal?: boolean } = {},
+) {
+	return searchLiteParse(resolve(path), query, options);
 }
 
 async function outputPrefix(output: string, sourcePath: string): Promise<string> {

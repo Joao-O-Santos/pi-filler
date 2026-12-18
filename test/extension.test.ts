@@ -5,12 +5,12 @@ import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { unzipSync, zipSync } from "fflate";
 import { inspectDocx, patchDocx } from "../src/docx.js";
 import extension, { executeFiller, fillerSchema, normalizePath } from "../src/index.js";
 import { readDocxText, searchDocx, writeDocx } from "../src/pandoc.js";
-import { renderPdfPages, searchPdf } from "../src/pdf.js";
+import { renderPdfPages } from "../src/pdf.js";
 import { MissingExecutableError, runCommand } from "../src/process.js";
 
 function xml(value: string): Uint8Array<ArrayBuffer> {
@@ -49,16 +49,6 @@ async function makeScript(directory: string, name: string, body: string): Promis
 
 async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessEnv }> {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-test-"));
-	await makeScript(
-		directory,
-		"pdftotext",
-		'printf "%s\\n" "$@" > "$PDFTOTEXT_LOG"\nprintf "first page\\nsecond page\\n"',
-	);
-	await makeScript(
-		directory,
-		"pdfgrep",
-		'printf "%s\\n" "$@" > "$PDFGREP_LOG"\nprintf "fixture.pdf:2:Needle found\\n"',
-	);
 	await makeScript(
 		directory,
 		"pdftocairo",
@@ -103,8 +93,6 @@ async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessE
 			PATH: `${directory}:${process.env.PATH ?? ""}`,
 			PANDOC_LOG: join(directory, "pandoc-args"),
 			PANDOC_DOCX_FIXTURE: fixture,
-			PDFTOTEXT_LOG: join(directory, "pdftotext-args"),
-			PDFGREP_LOG: join(directory, "pdfgrep-args"),
 			PDFTOCAIRO_LOG: join(directory, "pdftocairo-args"),
 		},
 	};
@@ -219,6 +207,13 @@ test("schema enums stay provider-compatible and optional fields stay optional", 
 	}
 });
 
+test("PDF search schema describes line matching and range defaults", () => {
+	const { query, first_page, last_page } = JSON.parse(JSON.stringify(fillerSchema)).properties;
+	assert.match(query.description, /JavaScript regex per extracted line unless literal=true/);
+	assert.match(first_page.description, /searches default to 1/);
+	assert.match(last_page.description, /searches default to all remaining/);
+});
+
 test("reports missing executables clearly", async () => {
 	await assert.rejects(
 		() => runCommand("pi-filler-command-that-does-not-exist", []),
@@ -253,21 +248,10 @@ test("normalizes relative and @ paths", () => {
 	assert.equal(normalizePath("/tmp/input.pdf", "/work/project"), "/tmp/input.pdf");
 });
 
-test("runs deterministic PDF commands", async () => {
+test("renders numbered PDF images and replaces stale outputs", async () => {
 	const { directory, env } = await fakeCommands();
 	const input = join(directory, "fixture.pdf");
 	await writeFile(input, "not a real PDF");
-
-	const search = await searchPdf(input, "Needle", {
-		env,
-		literal: true,
-		ignoreCase: true,
-	});
-	assert.equal(search.matchCount, 1);
-	assert.equal(search.text, "page 2: Needle found");
-	const searchArgs = await readFile(env.PDFGREP_LOG ?? "", "utf8");
-	assert.match(searchArgs, /--page-number/);
-	assert.match(searchArgs, /--ignore-case/);
 
 	const stale = join(directory, "render-99.png");
 	await writeFile(stale, "stale");
@@ -278,53 +262,42 @@ test("runs deterministic PDF commands", async () => {
 });
 
 test("defaults PDF reads and searches without changing explicit routing", async (t) => {
-	const { directory, env } = await fakeCommands();
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-routing-"));
 	t.after(() => rm(directory, { recursive: true, force: true }));
 	const pdf = await PDFDocument.create();
 	pdf.addPage();
-	pdf.addPage();
+	pdf.addPage().drawText("Needle found", { font: await pdf.embedFont(StandardFonts.Helvetica) });
 	const bytes = await pdf.save();
 	for (const name of ["fixture.PDF", "fixture.pdf", "fixture.bin"]) await writeFile(join(directory, name), bytes);
-	const keys = ["PATH", "PDFTOTEXT_LOG", "PDFGREP_LOG"];
-	const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-	try {
-		for (const key of keys) process.env[key] = env[key];
-		for (const request of [
-			{ path: "@fixture.PDF", first_page: 2, last_page: 2 },
-			{ path: "fixture.PDF", action: "read" as const },
-			{ path: "fixture.PDF", format: "pdf" as const },
-			{ path: "fixture.bin", format: "pdf" as const, action: "read" as const },
-			{ path: "fixture.pdf", format: "pdf" as const, action: "read" as const, view: "text" as const },
-		]) {
-			const result = await executeFiller(request, directory);
-			assert.match(result.text, /## Physical page 2/);
-			assert.equal(result.details.pagination, "original");
-			assert.equal(result.details.totalPages, 2);
-		}
-		const search = await executeFiller({ path: "fixture.PDF", query: "Needle", literal: true, ignore_case: true, first_page: 2, last_page: 3 }, directory);
-		assert.equal(search.text, "page 2: Needle found");
-		assert.equal(search.details.matchCount, 1);
-		assert.match(await readFile(env.PDFGREP_LOG ?? "", "utf8"), /--ignore-case/);
-		assert.equal((await executeFiller({ format: "pdf", action: "search", path: "fixture.pdf", query: "Needle" }, directory)).text, search.text);
-		for (const request of [
-			{ path: "fixture.docx" },
-			{ path: "fixture.docx", action: "read" as const },
-			{ path: "fixture.pdf", action: "patch" as const, output: "out.pdf" },
-			{ path: "fixture.pdf", action: "export" as const, output: "out.pdf" },
-			{ path: "fixture.pdf", action: "write" as const, output: "out.pdf" },
-			{ path: "fixture.pdf", format: "docx" as const },
-		]) await assert.rejects(executeFiller(request, directory), /format and action are required/);
-		await assert.rejects(executeFiller({ path: "fixture.pdf", query: "" }, directory), /search requires query/);
-		await assert.rejects(executeFiller({ path: "fixture.pdf", literal: true }, directory), /does not accept literal/);
-		await assert.rejects(executeFiller({ path: "fixture.pdf", action: "read", query: "Needle" }, directory), /does not accept query/);
-		await assert.rejects(executeFiller({ path: "fixture.pdf", query: "Needle", view: "image" }, directory), /search requires/);
-		await assert.rejects(executeFiller({ path: "fixture.pdf", first_page: 3, last_page: 2 }, directory), /first_page cannot/);
-	} finally {
-		for (const [key, value] of Object.entries(previous)) {
-			if (value === undefined) delete process.env[key];
-			else process.env[key] = value;
-		}
+	for (const request of [
+		{ path: "@fixture.PDF", first_page: 2, last_page: 2 },
+		{ path: "fixture.PDF", action: "read" as const },
+		{ path: "fixture.PDF", format: "pdf" as const },
+		{ path: "fixture.bin", format: "pdf" as const, action: "read" as const },
+		{ path: "fixture.pdf", format: "pdf" as const, action: "read" as const, view: "text" as const },
+	]) {
+		const result = await executeFiller(request, directory);
+		assert.match(result.text, /## Physical page 2/);
+		assert.equal(result.details.pagination, "original");
+		assert.equal(result.details.totalPages, 2);
 	}
+	const search = await executeFiller({ path: "fixture.PDF", query: "Needle", literal: true, ignore_case: true, first_page: 2, last_page: 3 }, directory);
+	assert.equal(search.text, "page 2: Needle found");
+	assert.equal(search.details.matchCount, 1);
+	assert.equal((await executeFiller({ format: "pdf", action: "search", path: "fixture.pdf", query: "Needle" }, directory)).text, search.text);
+	for (const request of [
+		{ path: "fixture.docx" },
+		{ path: "fixture.docx", action: "read" as const },
+		{ path: "fixture.pdf", action: "patch" as const, output: "out.pdf" },
+		{ path: "fixture.pdf", action: "export" as const, output: "out.pdf" },
+		{ path: "fixture.pdf", action: "write" as const, output: "out.pdf" },
+		{ path: "fixture.pdf", format: "docx" as const },
+	]) await assert.rejects(executeFiller(request, directory), /format and action are required/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", query: "" }, directory), /search requires query/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", literal: true }, directory), /does not accept literal/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", action: "read", query: "Needle" }, directory), /does not accept query/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", query: "Needle", view: "image" }, directory), /search requires/);
+	await assert.rejects(executeFiller({ path: "fixture.pdf", first_page: 3, last_page: 2 }, directory), /first_page cannot/);
 });
 
 test("reads and searches DOCX through full Pandoc output", async () => {

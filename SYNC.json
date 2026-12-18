@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T13:15:06Z",
+  "confirmedAt": "2026-12-18T13:23:29Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:60812b971eaa1f77709dfd95cf68b9f06aa4660b507a9f12d0c23e42b31629fb",
+      "fingerprint": "sha256:f65ef1075e32ea16b21f9b60debf5db5b9f9991afdbf11866228f55b3b4c1292",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T13:15:06Z",
-        "reason": "Documented PDF truncation, runtime and native dependency recovery."
+        "at": "2026-12-18T13:23:29Z",
+        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:045809dc1e1fe8a5fbc45d5030ae5bb6fdc408e15ec8b75b758cefb9a53ce130",
+      "fingerprint": "sha256:39c37249c6aa95e9f1b4954ffa0a9e7b38d2f748fc04ed31ff3beff8beecbe63",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:15:06Z",
-        "reason": "Documented PDF truncation, runtime and native dependency recovery."
+        "at": "2026-12-18T13:23:29Z",
+        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:4a0bb23a7b6790e5567500cc8f4b596b1e8b53223a3be63753cb3eeb57ec7e6b",
+      "fingerprint": "sha256:c83b77bf4cbc84dc5c4e654bcda99eec66d3558b7f0646622afa174dfef53a50",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:15:06Z",
-        "reason": "Documented PDF truncation, runtime and native dependency recovery."
+        "at": "2026-12-18T13:23:29Z",
+        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:c2dd1641d2433baec55af39a73e7a779df91a92fb9f107d12378a0b49f227eb1",
+      "fingerprint": "sha256:ffeec385bccce17f2126c173015741307da67d17f335aa7f72bb47460dc36670",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T19:50:03Z",
-        "reason": "Recorded the final DOCX/XLSX routing, disjoint-area refusal, and simpler publication flow."
+        "at": "2026-12-18T13:23:29Z",
+        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
       }
     }
   ]

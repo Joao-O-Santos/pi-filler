@@ -2,41 +2,86 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
+import { DEFAULT_MAX_BYTES } from "@earendil-works/pi-coding-agent";
+import { executeFiller } from "../src/index.js";
 import { searchPdf } from "../src/pdf.js";
-import { runCommand } from "../src/process.js";
 
-// Exercises the real pdfgrep binary when it is installed; CI installs it.
-async function pdfgrepAvailable(): Promise<boolean> {
-	return runCommand("pdfgrep", ["--version"]).then(
-		() => true,
-		() => false,
-	);
+async function pdfFixture(t: TestContext, pages: string[][]) {
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-search-"));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const doc = await PDFDocument.create();
+	const font = await doc.embedFont(StandardFonts.Helvetica);
+	for (const lines of pages) {
+		const page = doc.addPage([612, 792]);
+		for (const [index, line] of lines.entries()) {
+			page.drawText(line, { x: 30, y: 700 - index * 18, size: 10, font });
+		}
+	}
+	const path = join(directory, "report.pdf");
+	await writeFile(path, await doc.save());
+	return { path, directory };
 }
 
-test("real pdfgrep reports page-numbered matches", async (t) => {
-	if (!(await pdfgrepAvailable())) return t.skip("pdfgrep is not installed");
-	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdfgrep-"));
+test("PDF search matches extracted lines with literal, regex and case controls", async (t) => {
+	const { path, directory } = await pdfFixture(t, [
+		["Revenue Revenue", "Second Revenue line"],
+		[],
+		["Report.v2:123: lower revenue"],
+	]);
+	const exactCase = await searchPdf(path, "Revenue");
+	assert.equal(exactCase.matchCount, 2, "count lines, not occurrences");
+	assert.equal(exactCase.text, "page 1: Revenue Revenue\npage 1: Second Revenue line");
+	const folded = await searchPdf(path, "revenue", { ignoreCase: true });
+	assert.equal(folded.matchCount, 3);
+	assert.match(folded.text, /\npage 3: Report\.v2:123: lower revenue$/);
+	assert.equal((await searchPdf(path, "^Revenue.*Revenue$")).matchCount, 1);
+	assert.equal((await searchPdf(path, "Report.v2")).matchCount, 1);
+	assert.equal((await searchPdf(path, "Report.v2", { literal: true })).matchCount, 1);
+	assert.equal((await searchPdf(path, "Report.*v2", { literal: true })).matchCount, 0);
+	await assert.rejects(searchPdf(path, "[private synthetic query"), {
+		message: "Invalid PDF search regular expression",
+	});
+	assert.equal((await searchPdf(path, "[", { literal: true })).matchCount, 0);
+	assert.equal((await searchPdf(path, "^$", { firstPage: 2, lastPage: 2 })).matchCount, 0);
+	const none = await executeFiller({ path, query: "absent" }, directory);
+	assert.equal(none.text, "No matches found");
+	assert.equal(none.details.matchCount, 0);
+});
+
+test("PDF search scans physical pages across batches and reports the full count after truncating", async (t) => {
+	const { path, directory } = await pdfFixture(t, [
+		...Array.from({ length: 100 }, () =>
+			Array<string>(10).fill(`Needle ${"synthetic ".repeat(8)}text`),
+		),
+		["Needle on the last page"],
+	]);
+	const all = await executeFiller({ path, query: "Needle" }, directory);
+	assert.equal(all.details.matchCount, 1001);
+	assert.match(all.text, /PDF search output truncated; 1001 matching line\(s\) total/);
+	assert.ok(Buffer.byteLength(all.text.split("\n\n")[0]) <= DEFAULT_MAX_BYTES);
+	assert.equal((all.details.truncation as { truncatedBy: string }).truncatedBy, "bytes");
+	assert.ok(!("content" in (all.details.truncation as object)));
+
+	const last = await searchPdf(path, "Needle", { firstPage: 101 });
+	assert.equal(last.text, "page 101: Needle on the last page");
+	assert.equal(last.matchCount, 1);
+	assert.equal((await searchPdf(path, "Needle", { lastPage: 2 })).matchCount, 20);
+	assert.equal((await searchPdf(path, "Needle", { firstPage: 100, lastPage: 101 })).matchCount, 11);
+	assert.equal((await searchPdf(path, "Needle", { firstPage: 102 })).matchCount, 0);
+	await assert.rejects(searchPdf(path, "Needle", { lastPage: 100_001 }), /100000/);
+});
+
+test("PDF search aborts without letting a backtracking regex block the caller", async (t) => {
+	const { path } = await pdfFixture(t, [["a".repeat(80)]]);
+	assert.equal((await searchPdf(path, "^a{80}$")).matchCount, 1);
+	const abort = new AbortController();
+	const timer = setTimeout(() => abort.abort(), 500);
 	try {
-		const doc = await PDFDocument.create();
-		const font = await doc.embedFont(StandardFonts.Helvetica);
-		for (const line of ["Quarterly Revenue report", "Nothing relevant here"]) {
-			doc.addPage([612, 792]).drawText(line, { x: 72, y: 700, size: 14, font });
-		}
-		const input = join(directory, "report.pdf");
-		await writeFile(input, await doc.save());
-
-		const found = await searchPdf(input, "revenue", { ignoreCase: true });
-		assert.equal(found.matchCount, 1);
-		assert.match(found.text, /^page 1: .*Revenue/m);
-
-		const none = await searchPdf(input, "absent phrase");
-		assert.equal(none.matchCount, 0);
-
-		const literal = await searchPdf(input, "Quarterly.Revenue", { literal: true });
-		assert.equal(literal.matchCount, 0, "fixed-strings treats the dot literally");
+		await assert.rejects(searchPdf(path, "^(a+)+b$", { signal: abort.signal }), /aborted/);
 	} finally {
-		await rm(directory, { recursive: true, force: true });
+		clearTimeout(timer);
 	}
+	assert.equal((await searchPdf(path, "aaa")).matchCount, 1);
 });

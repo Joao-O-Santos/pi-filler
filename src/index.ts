@@ -3,11 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import {
-	DEFAULT_MAX_BYTES,
-	withFileMutationQueue as queueFileMutation,
-	truncateHead,
-} from "@earendil-works/pi-coding-agent";
+import { withFileMutationQueue as queueFileMutation } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type DocxPatchSet, inspectDocx, inspectDocxReview, patchDocx } from "./docx.js";
 import { composeDocx, docxComposeSchema } from "./docx-compose.js";
@@ -323,7 +319,11 @@ export const fillerSchema = Type.Object(
 			}),
 		),
 		query: Type.Optional(
-			Type.String({ description: "DOCX, PDF, or PPTX search query", minLength: 1 }),
+			Type.String({
+				description:
+					"DOCX, PDF, or PPTX search query. PDF: JavaScript regex per extracted line unless literal=true; at most 8192 UTF-16 code units",
+				minLength: 1,
+			}),
 		),
 		review_offset: Type.Optional(
 			Type.Integer({
@@ -525,14 +525,14 @@ export const fillerSchema = Type.Object(
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
-					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. PDF text defaults to 1; maximum 100000",
+					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. PDF text reads/searches default to 1; maximum 100000",
 				minimum: 1,
 			}),
 		),
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. PDF text defaults to all remaining pages; maximum 100000",
+					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. PDF text reads/searches default to all remaining pages; maximum 100000",
 				minimum: 1,
 			}),
 		),
@@ -1132,12 +1132,11 @@ export async function executeFiller(
 			literal: input.literal,
 			signal,
 		});
-		const truncation = truncateHead(result.text);
 		return {
-			text: truncation.truncated
-				? `${truncation.content}\n\n[Search output truncated at ${DEFAULT_MAX_BYTES} bytes]`
-				: truncation.content || "No matches found",
-			details: { matchCount: result.matchCount, truncation },
+			text: result.truncation.truncated
+				? `${result.text}${result.text ? "\n\n" : ""}[PDF search output truncated; ${result.matchCount} matching line(s) total. Narrow the page range or query.]`
+				: result.text || "No matches found",
+			details: { matchCount: result.matchCount, truncation: result.truncation },
 		};
 	}
 	if (input.view === "comments") {
@@ -1190,7 +1189,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse without OCR, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy; use images to inspect uncertain content.",
 			"Use filler when a supported deterministic local DOCX, PDF, PPTX, or XLSX operation satisfies the task; choose a supported format/action/view combination and provide only that operation's fields.",
 			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, review, or image; PPTX text, formatting, or image; PDF text, comments, or image; or XLSX structure or image. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
-			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported.",
+			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported. PDF search matches LiteParse text lines without OCR, case-sensitive by default (ignore_case: true to fold case). It returns physical page excerpts and a total matching-line count for the inclusive range even when excerpts are truncated.",
 			"For DOCX structure reads, structure_offset defaults to 0 and structure_limit to 50 (max 100); structure_part selects a story (default word/document.xml), with available names in stories; follow nextOffset. Large explicit records may omit runs/properties. Indexes are 1-based within each story part; excerpts and output are bounded. Only explicit properties and docDefaults are audited, not effective inherited appearance. For DOCX patch use docx_layout instead of patches/tracked_replace: optional part (word/document.xml by default, or word/headerN.xml/word/footerN.xml), paragraphs [{from,to?,font?,size?,clearStyle?,clearRunStyle?,clearPageBreaks?,alignment?,line?,before?,after?,left?,hanging?,underline?,keepNext?,keepLines?,pageBreakBefore?}], cloneRows [{table,row,count,content: keep|clear_text,labels?}], imageBounds {width,height}. Font size is points; spacing/indents are twips except line, in 240ths of a line (360=1.5). Rules run before clones; keepNext false ends a grouped block. clearStyle removes the paragraph style and clearRunStyle removes ordinary character styles, not inherited defaults. clearPageBreaks removes explicit page breaks, not line/column breaks. sectionReferences maps section/header/footer types to editable story parts. Row clones preserve gridSpan/widths/borders, reject vertical/legacy merges and reference-bearing rows; labels replace first-cell text. Image bounds are cm, preserve ratio and never upscale; math/text boxes and VML images are not reformatted/resized. Render to check pagination.",
 			"DOCX compose uses path (shell DOCX), output (distinct from both inputs), and docx_compose {body_path,replace_from,body_from?,expected_sha256?}; anchors are unique exact direct-body paragraph text. The shell anchor and all later body elements are replaced, keeping the cover prefix and final section/header/footer package. Donor body_from is included, or all donor body elements are used. Images, external http(s)/mailto hyperlinks, styles and ordinary numbering are remapped. Unsupported dependencies (including differing themes, fields, notes, revisions, donor VML or internal hyperlinks) fail before writing. Returns input hashes and dependency counts; dry_run validates without publication. Old ancillary template parts may remain: not a confidentiality sanitizer. Inspect/render before distribution.",
 			"For filler PDF comments, use format pdf, action patch, path (input), output (new distinct file), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). text is the exact case-sensitive phrase to highlight and must match exactly once on that page; comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns the full unpaginated list, including sensitive authors, comment text, and anchors when available. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported.",
@@ -1204,7 +1203,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"Use filler XLSX patch with output and xlsx_recalculate: true alone to recompute all formula cached values with headless LibreOffice (requires libreoffice on PATH); it writes only cached values, never formulas or results, and refuses external links. Check written: zero formulas leave output untouched. Its results are LibreOffice results, not Excel results.",
 			"Use filler XLSX patch with sheet and either xlsx_formula {cell, formula} or xlsx_formulas [{cell, formula}, ...], mutually exclusive with each other and range/xlsx_patches. Alternatively use xlsx_formula_sheets [{sheet, formulas:[{cell, formula}, ...]}, ...] without sheet/xlsx_formula/xlsx_formulas/range/xlsx_patches for one atomic multi-worksheet edit: 1–1000 total targets, unique case-insensitive resolved worksheets; returns sheets with normalized cells and per-sheet formulaCount plus total formulaCount. Batches contain 1–1000 explicit cells on one sheet, with no duplicate case-normalized addresses; every target is validated before atomic publication. Creates absent cells or replaces existing values/formulas, preserving styles. cell must be one explicit unmerged A1 address; formula must start with =, have a nonblank body, use valid XML characters without CR, and be at most 8192 UTF-16 code units. Batch results contain normalized cells and formulaCount, never values/formulas. Requires output (distinct unless overwrite_original is true); dry_run preserves output. Stores an ordinary formula without evaluating it, requests full automatic recalculation on open, and leaves other formula caches unchanged (possibly stale). Conventional xl/calcChain.xml calculation order caches are discarded with their relationship/content type (included in changedParts); nonstandard or ambiguous chains are rejected. This does not calculate dependent caches. Signed packages, shared/array/dataTable formulas, ambiguous rows/cells, and unsupported formula metadata are rejected. Formula and workbook values stay local and are not returned.",
 			"For near-final DOCX files where fidelity and preserving unrelated package parts matter, prefer tracked_replace over conversion round-trips when a supported tracked text edit is suitable; it is not a renderer or general editor and does not support untracked edits or guarantee Word fidelity. DOCX patch alternatively accepts exactly one tracked_replace {old, new, author, expected_sha256?}, not patches. Requires independently installed docxquisite on PATH and a distinct output (an existing output is replaced on success), no view or dry_run (even false). old and author must be nonempty; empty new deletes. The optional source SHA-256 is lowercase 64 hex. Restricted to one unique single-run main-story match; existing revisions and complex documents may be rejected. Processing stays local; requested text/author and toolkit diagnostics are not returned. Structural checks do not prove Word rendering. Transport/protocol failure may leave an output: inspect it before retrying; no automatic cleanup or retry.",
-			"For filler DOCX text reads/searches, track_changes defaults to accept; use reject for the pre-edit text or all for insertion/deletion spans and comments. This selects an extraction view, not native Word acceptance/rejection. For filler defaults, PDF queries are regular expressions by default; use literal: true for literal text. XLSX writes skip a header and preserve text by default.",
+			"For filler DOCX text reads/searches, track_changes defaults to accept; use reject for the pre-edit text or all for insertion/deletion spans and comments. This selects an extraction view, not native Word acceptance/rejection. PDF queries are Unicode JavaScript regular expressions by default; use literal: true for literal text. XLSX writes skip a header and preserve text by default.",
 			"For filler results, DOCX/PPTX search may be truncated; narrow its query. PDF text may be truncated; follow the in-content notice and reread from its indicated page, or inspect an image if a single page truncates. PDF search may be truncated; narrow its page range or query.",
 		],
 		parameters: fillerSchema,

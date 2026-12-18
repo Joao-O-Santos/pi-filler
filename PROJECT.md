@@ -16,13 +16,12 @@ privacy-preserving spreadsheet template filling and formatting.
 ## Scope
 
 Pandoc or Weavon (available as `pandoc`) handles semantic DOCX and PPTX
-conversion. LiteParse handles PDF text viewing with physical page
-boundaries and original pagination; Poppler handles rendering and PDF
-comment anchors. `pdfgrep` handles page-aware PDF search. Targeted Word
-and presentation patches operate on OOXML inside their packages. XLSX
-operations parse workbook OOXML and CSV data locally, mutate only needed
-package parts, and return structural metadata rather than spreadsheet
-contents.
+conversion. LiteParse handles PDF text viewing and search with physical
+page numbers; Poppler handles rendering and PDF comment anchors.
+Targeted Word and presentation patches operate on OOXML inside their
+packages. XLSX operations parse workbook OOXML and CSV data locally,
+mutate only needed package parts, and return structural metadata rather
+than spreadsheet contents.
 
 LibreOffice provides Office-to-PDF rendering for image reads and final
 PPTX PDF export. Final XLSX PDF export prefers GridCraft and refuses
@@ -58,8 +57,8 @@ The current pre-1.0 source implements:
 - bounded, cancellable, finite-time external command execution;
 - isolated per-conversion LibreOffice profiles, cleaned on all exits;
 - LiteParse PDF text reads with all-page batching, explicit physical
-  page boundaries and original pagination, plus existing PDF search and
-  selected-page rendering;
+  page boundaries and original pagination, bounded page-aware LiteParse
+  search with total matching-line counts, and selected-page rendering;
 - transactional PDF highlight comments (`pdf_comments`) on exact-once
   phrases of unrotated, unsigned pages, plus listing and editing textual
   comments on supported non-widget/non-popup annotations, using
@@ -299,16 +298,17 @@ Render and review outputs in the target application. See Verification
 below for checks and limits. Repository fixtures, names and examples are
 entirely synthetic; private inputs and identifying paths are excluded.
 
-CI installs LibreOffice, Poppler, pdfgrep, and the docxquisite toolkit
-from its default branch for the verify and release jobs, so the real
-`pdftotext`, `pdfgrep`, and docxquisite tests run rather than skipping.
-A separate verify job runs the synthetic WordCraft clean/markup export
-with the latest stable Linux CLI, checking its GitHub release digest
-before extraction. Another job does the same for the synthetic GridCraft
-XLSX print and visibility test. Both fail if their real test cannot run.
-The pages job installs only pandoc. Pipeline 445b353 passed on GitLab.
-Possible PDF follow-ups, each needing an accepted decision first: popup
-display in real viewers, creating replies, and deleting comments.
+CI installs LibreOffice, Poppler, and the docxquisite toolkit from its
+default branch for the verify and release jobs, so the real `pdftotext`
+and docxquisite tests run rather than skipping. The LiteParse tests use
+its native addon and synthetic PDFs. A separate verify job runs the
+synthetic WordCraft clean/markup export with the latest stable Linux
+CLI, checking its GitHub release digest before extraction. Another job
+does the same for the synthetic GridCraft XLSX print and visibility
+test. Both fail if their real test cannot run. The pages job installs
+only pandoc. Pipeline 445b353 passed on GitLab. Possible PDF follow-ups,
+each needing an accepted decision first: popup display in real viewers,
+creating replies, and deleting comments.
 
 ## Previous action
 
@@ -333,6 +333,14 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
+LiteParse PDF search passed `make verify` (296 tests passed, none
+skipped in each run, 98.12% line and 97.70% function coverage) with a
+local docxquisite launcher; `make site` passed. Synthetic PDFs cover
+regex and literal matching, case, physical page selection, counting
+across batches after excerpt truncation, and cancellation of a
+backtracking query. These checks do not establish OCR support or visual
+fidelity.
+
 LiteParse result and runtime fixes passed `make verify` (297 tests
 passed, none skipped in each run, 98.17% line and 97.71% function
 coverage) with a local docxquisite launcher; `make site` passed. The
@@ -347,9 +355,8 @@ tested.
 LiteParse PDF viewing passed `make verify` (295 tests passed, none
 skipped in each run, 98.15% line and 97.71% function coverage) with a
 local docxquisite launcher; `make site` passed. Synthetic tests include
-101 physical pages, selection, cancellation and truncation. Search
-routing still uses mocked pdfgrep; these tests do not establish OCR,
-visual fidelity or extraction coverage.
+101 physical pages, selection, cancellation and truncation. These tests
+do not establish OCR, visual fidelity or extraction coverage.
 
 PDF default routing passed `make verify` (292 tests passed, none skipped
 in each run) using a temporary local docxquisite launcher; `make site`

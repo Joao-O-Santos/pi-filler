@@ -88,13 +88,13 @@ normalizes errors and missing-executable messages.
 
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
-that name). PDF text reads use LiteParse in a Node child; search and
-render use `pdfgrep` and `pdftocairo`, and comment anchoring uses
-`pdftotext`. LibreOffice handles Office image rendering, PPTX PDF
-export, selected or eligible fallback DOCX/XLSX PDF export, and XLSX
-recalculation. Each LibreOffice conversion passes a separate temporary
-`UserInstallation` file URL, preventing reuse of a live user profile or
-another conversion's profile. Profiles and temporary PDFs are removed on
+that name). PDF text reads and searches use LiteParse in a Node child;
+rendering uses `pdftocairo`, and comment anchoring uses `pdftotext`.
+LibreOffice handles Office image rendering, PPTX PDF export, selected or
+eligible fallback DOCX/XLSX PDF export, and XLSX recalculation. Each
+LibreOffice conversion passes a separate temporary `UserInstallation`
+file URL, preventing reuse of a live user profile or another
+conversion's profile. Profiles and temporary PDFs are removed on
 success, failure, or cancellation.
 
 ## PDF
@@ -120,13 +120,22 @@ Cancellation terminates the direct child. Extraction is lossy and is not
 a sandbox or a guarantee of content coverage. Concurrent source changes
 are not locked; a changed page count across batches fails.
 
-Search uses `pdfgrep` so matches remain page-aware and may be restricted
-to a page range. Literal search uses pdfgrep's fixed-string mode.
-Malformed search output is rejected rather than converted into synthetic
-page numbers.
+Search reads the PDF once and performs 100-page extraction batches and
+line matching inside one local Node child, without OCR. It validates
+physical page coverage and defaults to all pages (maximum 100,000), or
+an inclusive range. It matches each extracted text line once with a
+Unicode JavaScript regex, case-sensitive unless `ignore_case` is set;
+`literal` escapes regex metacharacters. The path and query go over
+stdin, not in arguments. Regex execution cannot block the agent event
+loop. The same 32 MiB input cap applies; cancellation or the 30-second
+whole-search timeout terminates the child without partial results. A
+malformed regex reports a path- and query-free error.
 
-Search text is bounded before it reaches the model, and tool details
-retain only the match count and truncation metadata.
+The child keeps only the first matching lines that fit the excerpt
+budget (2,000 lines or 50 KiB), but counts every matching line in the
+selected pages. Output is bounded before it leaves the child. Excerpts
+identify physical pages; tool details retain the total count and
+truncation metadata without duplicating excerpts.
 
 PDF comments (`action: patch` with `pdf_comments`) anchor each phrase
 with `pdftotext -bbox-layout` on its page: the phrase must equal a

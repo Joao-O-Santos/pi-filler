@@ -90,7 +90,10 @@ test("native dependency failure is actionable and suppresses diagnostics", async
 	const previous = process.env.PATH;
 	try {
 		const node = join(dir, "node");
-		await writeFile(node, "#!/bin/sh\necho 'private /sensitive/path' >&2\nexit 2\n");
+		await writeFile(
+			node,
+			"#!/bin/sh\nIFS= read -r request\necho 'private /sensitive/path' >&2\nexit 2\n",
+		);
 		await chmod(node, 0o755);
 		process.env.PATH = dir;
 		await assert.rejects(extractLiteParse("/private/file.pdf", { firstPage: 1, lastPage: 1 }), {

@@ -1,18 +1,94 @@
 import { open } from "node:fs/promises";
 
-// Reserve exit code 2 for an unavailable parser or native addon. Never forward diagnostics.
 let LiteParse;
-try {
-	({ LiteParse } = await import("@llamaindex/liteparse"));
-} catch {
-	process.exit(2);
+
+function parsePages(bytes, firstPage, lastPage, outputFormat) {
+	return new LiteParse({
+		ocrEnabled: false,
+		quiet: true,
+		outputFormat,
+		targetPages: `${firstPage}-${lastPage}`,
+		maxPages: lastPage,
+		continueOnPageError: false,
+		keepHeadersFooters: true,
+	}).parse(bytes);
+}
+
+async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxBytes }) {
+	const excerpts = [];
+	let matchCount = 0;
+	let totalBytes = 0;
+	let outputBytes = 0;
+	let totalPages;
+	let truncatedBy = null;
+	for (let first = firstPage; first <= lastPage; first += 100) {
+		const last = Math.min(first + 99, lastPage);
+		const result = await parsePages(bytes, first, last, "text");
+		if (result.totalPages > 100_000) {
+			process.exitCode = 4;
+			return;
+		}
+		totalPages ??= result.totalPages;
+		if (
+			!Number.isSafeInteger(totalPages) ||
+			totalPages < 1 ||
+			totalPages !== result.totalPages ||
+			result.pages.length !== Math.max(0, Math.min(last, totalPages) - first + 1)
+		)
+			throw new Error();
+		for (const [index, { pageNum, text }] of result.pages.entries()) {
+			if (pageNum !== first + index || typeof text !== "string") throw new Error();
+			if (!text) continue;
+			const prefix = `page ${pageNum}: `;
+			const lines = text.split(/\r\n|\n|\r/);
+			if (lines.at(-1) === "") lines.pop();
+			for (const line of lines) {
+				if (!pattern.test(line)) continue;
+				const lineBytes = prefix.length + Buffer.byteLength(line) + (matchCount ? 1 : 0);
+				matchCount++;
+				totalBytes += lineBytes;
+				// Keep counting after the excerpt budget is exhausted.
+				if (truncatedBy) continue;
+				if (excerpts.length >= maxLines) truncatedBy = "lines";
+				else if (outputBytes + lineBytes > maxBytes) truncatedBy = "bytes";
+				else {
+					excerpts.push(prefix + line);
+					outputBytes += lineBytes;
+				}
+			}
+		}
+		if (last >= totalPages) break;
+	}
+	process.stdout.write(
+		JSON.stringify({ text: excerpts.join("\n"), matchCount, totalBytes, truncatedBy }),
+	);
 }
 
 // The parent bounds execution and output; never forward parser diagnostics.
-try {
+async function main() {
 	let input = "";
-	for await (const chunk of process.stdin) input += chunk;
-	const { path, firstPage, lastPage } = JSON.parse(input);
+	for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
+	const { path, firstPage, lastPage, search } = JSON.parse(input);
+	// Read stdin before returning a status so it cannot race with a broken input pipe.
+	try {
+		({ LiteParse } = await import("@llamaindex/liteparse"));
+	} catch {
+		process.exitCode = 2;
+		return;
+	}
+	let pattern;
+	if (search) {
+		const { query, literal, ignoreCase } = search;
+		try {
+			pattern = new RegExp(
+				literal ? query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : query,
+				ignoreCase ? "iu" : "u",
+			);
+		} catch {
+			process.exitCode = 3;
+			return;
+		}
+	}
 	const file = await open(path, "r");
 	let bytes;
 	try {
@@ -32,22 +108,21 @@ try {
 	} finally {
 		await file.close();
 	}
-	const parser = new LiteParse({
-		ocrEnabled: false,
-		quiet: true,
-		outputFormat: "markdown",
-		targetPages: `${firstPage}-${lastPage}`,
-		maxPages: lastPage,
-		continueOnPageError: false,
-		keepHeadersFooters: true,
-	});
-	const result = await parser.parse(bytes);
+	if (search) {
+		await searchPages(bytes, firstPage, lastPage, pattern, search);
+		return;
+	}
+	const result = await parsePages(bytes, firstPage, lastPage, "markdown");
 	process.stdout.write(
 		JSON.stringify({
 			totalPages: result.totalPages,
 			pages: result.pages.map(({ pageNum, text, markdown }) => ({ pageNum, text, markdown })),
 		}),
 	);
+}
+
+try {
+	await main();
 } catch {
 	process.exitCode = 1;
 }
