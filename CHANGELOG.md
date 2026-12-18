@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 0.8.1 --- 2026-12-18
+
+### Changed
+
+- Simplify the `filler` prompt and clarify the schema and documentation:
+  explicit Office read views, literal DOCX/PPTX search, output and
+  dry-run rules, DOCX layout limits, and local XLSX processing. Document
+  requests and runtime behavior are unchanged from 0.8.0.
+- If upgrading from 0.7.x or earlier, replace `view=image` with a
+  separate local PDF viewer. Omit `view` for PDF text; for Office
+  visuals, export to a distinct `.pdf` first and treat the persistent
+  output as sensitive. This migration was introduced in 0.8.0.
+
+### CI
+
+- The GitLab tag publish job waits for all three verification jobs
+  (`verify`, `verify-wordcraft`, and `verify-gridcraft`) without
+  repeating verification. The job has a 10-minute timeout and publishes
+  to npm with provenance after checking the tag against the version.
+
 ## 0.8.0 --- 2026-12-18
 
 ### Added

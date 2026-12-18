@@ -755,9 +755,11 @@ Dependencies and CI actions follow current upstream releases rather than
 being pinned. GitLab is the sole release authority; GitHub may mirror
 the repository, verify it, and publish GitHub Pages. An authorized
 release uses an annotated `vX.Y.Z` tag matching `package.json`. The
-GitLab tag pipeline runs verification before publishing to npm with
-provenance. A pushed tag alone does not mean the package is published.
-See the
+GitLab tag pipeline runs `verify`, `verify-wordcraft`, and
+`verify-gridcraft` before `publish-npm`. The publish job has a 10-minute
+timeout, checks the tag against the package version, and publishes to
+npm with provenance without repeating verification. A pushed tag alone
+does not mean the package is published. See the
 [changelog](https://gitlab.com/Joao-O-Santos/pi-filler/-/blob/main/CHANGELOG.md)
 for release notes.
 

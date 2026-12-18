@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T18:20:55Z",
+  "confirmedAt": "2026-12-18T18:34:43Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:93b278d68c8b7d52e21028657200e19e2a56fda6c019a6929808fb741d1c32b3",
+      "fingerprint": "sha256:5a86ab785b37ed6e91a2a6e0e7476c2eaf027453b6175ecd380041f2eaee2151",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T18:14:53Z",
-        "reason": "Corrected search count, temporary-file, and row cloning descriptions."
+        "at": "2026-12-18T18:34:43Z",
+        "reason": "Documented the three GitLab verification jobs and the separate timed publish job."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:130aa921ac0ff3cc9e67b389bd1c666bef4547f6c207ea18bdfc85909afe2124",
+      "fingerprint": "sha256:a04fec17a42b2460bbf7dbaa2856fdac712f331eeb206142f666f582d719fd55",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T17:47:38Z",
-        "reason": "Moved the complete unreleased scope into v0.8.0 and documented the new PDF text viewing and migration from image views."
+        "at": "2026-12-18T18:34:43Z",
+        "reason": "Recorded the 0.8.1 guidance and CI changes and identified the earlier image-view migration."
       }
     }
   ]
