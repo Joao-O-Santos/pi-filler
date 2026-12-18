@@ -1,16 +1,16 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T14:32:14Z",
+  "confirmedAt": "2026-12-18T14:44:07Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:8c3defc3e3620933f8aa3bd043f741b6eeb2d63ec0e85d568ea3edf62ff7fdf4",
+      "fingerprint": "sha256:0f1b83bbc3c7d166f5d0ca8b7c4eea97b267fdc1c7dac83856ea547f8789ea6c",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T14:32:14Z",
-        "reason": "Verified opt-in English OCR read/search with synthetic scans and existing local data, including failure and cancellation cleanup."
+        "at": "2026-12-18T14:44:07Z",
+        "reason": "Recorded the user's PDF mutation preference and unresolved evidence-based rendering direction; implemented behavior is unchanged."
       }
     },
     {

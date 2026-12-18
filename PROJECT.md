@@ -232,6 +232,15 @@ the project, not Acrobat or Word.
 
 ## Current direction
 
+Prefer an eventual PdfCraft migration for PDF mutation rather than
+retaining pdf-lib or making strict matching the long-term design; its
+capabilities and preservation behavior still need evaluation. Current
+PDF comment matching and safety limits remain in force until replaced.
+Weavon reflows documents, and the default Office viewing renderer
+remains undecided pending evidence. A LiteParse screenshot probe exposed
+crop, forms and output-size limitations; pdftocairo remains the renderer
+while alternatives are evaluated. See PLAN.md for remaining work.
+
 Keep package-specific usage guidance with `pi-filler` itself. The
 registered tool schema, `promptSnippet`, and `promptGuidelines` are the
 integration surface; do not add a separate Pi Sych skill or a registry
