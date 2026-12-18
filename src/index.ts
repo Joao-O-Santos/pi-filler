@@ -940,7 +940,12 @@ export async function executeFiller(
 				...(docx ? { trackChanges: input.track_changes } : {}),
 			});
 			return {
-				text: result.text || "No matches found",
+				text:
+					result.matchCount === 0
+						? "No matches found"
+						: result.truncation.truncated
+							? `${result.text}${result.text ? "\n\n" : ""}[Search output truncated; ${result.matchCount} matching line(s)]`
+							: result.text,
 				details: { matchCount: result.matchCount, truncation: result.truncation },
 			};
 		}

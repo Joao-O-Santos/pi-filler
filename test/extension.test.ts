@@ -78,6 +78,10 @@ async function fakeCommands(): Promise<{ directory: string; env: NodeJS.ProcessE
 		"  else",
 		'    cp "$PANDOC_DOCX_FIXTURE" "$output"',
 		"  fi",
+		'elif [ "$PANDOC_MATCH_LONG" = "1" ]; then',
+		'  printf "needle "',
+		'  head -c 60000 /dev/zero | tr "\\000" x',
+		'  printf "\\nneedle short\\n"',
 		'elif [ "$PANDOC_LONG" = "1" ]; then',
 		'  head -c 60000 /dev/zero | tr "\\000" x',
 		'  printf "\\nLate needle\\n"',
@@ -293,6 +297,34 @@ test("reads and searches DOCX through full Pandoc output", async () => {
 	});
 	assert.equal(late.matchCount, 1);
 	assert.equal(late.text, "line 2: Late needle");
+});
+
+test("reports truncated matching lines through DOCX and PPTX search", async (t) => {
+	const { directory, env } = await fakeCommands();
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const keys = ["PATH", "PANDOC_LOG", "PANDOC_MATCH_LONG"];
+	const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+	try {
+		process.env.PATH = env.PATH;
+		process.env.PANDOC_LOG = env.PANDOC_LOG;
+		process.env.PANDOC_MATCH_LONG = "1";
+		for (const format of ["docx", "pptx"] as const) {
+			const search = (query: string) => executeFiller({ format, action: "search", path: `fixture.${format}`, query }, directory);
+			const result = await search("needle");
+			assert.equal(result.details.matchCount, 2);
+			assert.equal((result.details.truncation as { truncated: boolean }).truncated, true);
+			assert.equal((result.details.truncation as { content: string }).content, "");
+			assert.match(result.text, /Search output truncated.*2 matching line/);
+			assert.doesNotMatch(result.text, /No matches found/);
+			assert.equal((await search("absent")).text, "No matches found");
+			assert.equal((await search("short")).text, "line 2: needle short");
+		}
+	} finally {
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	}
 });
 
 test("writes and validates transactional DOCX output", async () => {
