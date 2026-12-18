@@ -158,10 +158,13 @@ PDF comments (`action: patch` with `pdf_comments`) match an exact
 case-sensitive, whitespace-separated native phrase once in LiteParse's
 extracted word order on the selected page, including across lines. The
 child retrieves spatial word boxes without OCR once per requested page.
-It takes the path over stdin and uses the same regular-file, 32 MiB
-input, 30-second per-child, 10 MiB output, and cancellation bounds as
-text extraction. Parser diagnostics stay private. Listing and edit-only
-requests do not run LiteParse.
+All pages use the bytes loaded for mutation, staged in an owner-only
+temporary snapshot and removed after extraction, including on failure or
+cancellation. Cleanup failure is reported without the path; private
+files may remain. The child takes the snapshot path over stdin and uses
+the same regular-file, 32 MiB input, 30-second per-child, 10 MiB output,
+and cancellation bounds as text extraction. Parser diagnostics stay
+private. Listing and edit-only requests do not run LiteParse.
 
 For unrotated pages, top-left viewport boxes are mapped to PDF user
 space at the CropBox origin. The annotation uses one `QuadPoints` quad

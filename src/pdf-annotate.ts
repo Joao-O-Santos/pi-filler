@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
 	decodePDFRawStream,
@@ -307,6 +308,9 @@ export async function annotatePdf(
 		}
 	}
 	const bytes = await readFile(source, { signal });
+	if (comments.length && bytes.length > LITEPARSE_MAX_INPUT_BYTES) {
+		throw new Error("PDF input exceeds 32 MiB; use a smaller PDF file");
+	}
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
 	const pageCount = doc.getPageCount();
 	assertSupportedDocument(doc, pageCount, comments);
@@ -333,67 +337,87 @@ export async function annotatePdf(
 	const wordsByPage = new Map<number, SpatialWord[]>();
 	const pages = new Set<number>();
 	const refs: PdfCommentRef[] = [];
-	for (const [index, comment] of comments.entries()) {
-		const label = `comment ${index + 1} (page ${comment.page})`;
-		const page = doc.getPage(comment.page - 1);
-		const box = page.getCropBox();
-		let quads: number[][];
-		try {
-			let words = wordsByPage.get(comment.page);
-			if (!words) {
-				const extracted = await extractLiteParseWords(source, comment.page, pageCount, signal);
-				if (
-					![box.x, box.y, box.x + box.width, box.y + box.height].every(Number.isFinite) ||
-					box.width <= 0 ||
-					box.height <= 0 ||
-					Math.abs(extracted.width - box.width) > 1 ||
-					Math.abs(extracted.height - box.height) > 1
-				)
-					throw new Error("PDF viewport does not match the page crop box");
-				words = extracted.words;
-				wordsByPage.set(comment.page, words);
-			}
-			quads = matchPhrase(words, comment.text).map(({ box: word }) => {
-				if (!word) throw new Error("matched text has no usable word geometry");
-				// LiteParse measures from the top left of the visible crop, not the MediaBox.
-				const left = box.x + Math.max(0, word.x);
-				const right = box.x + Math.min(box.width, word.x + word.width);
-				const top = box.y + box.height - Math.max(0, word.y);
-				const bottom = box.y + box.height - Math.min(box.height, word.y + word.height);
-				if (!(left < right && bottom < top)) {
-					throw new Error("matched text has no usable word geometry inside the page crop");
-				}
-				return [left, top, right, top, left, bottom, right, bottom];
+	const temporarySnapshot = comments.length
+		? await mkdtemp(join(tmpdir(), "pi-filler-pdf-")).catch(() => {
+				throw new Error("Could not create temporary PDF snapshot");
+			})
+		: undefined;
+	try {
+		const snapshot = temporarySnapshot ? join(temporarySnapshot, "input.pdf") : "";
+		if (temporarySnapshot) {
+			await writeFile(snapshot, bytes, { signal, mode: 0o600 }).catch(() => {
+				signal?.throwIfAborted();
+				throw new Error("Could not write temporary PDF snapshot");
 			});
-		} catch (error) {
-			throw new Error(`${label}: ${(error as Error).message}`);
 		}
-		const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0]);
-		const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[5] ?? 0]);
-		const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+		for (const [index, comment] of comments.entries()) {
+			const label = `comment ${index + 1} (page ${comment.page})`;
+			const page = doc.getPage(comment.page - 1);
+			const box = page.getCropBox();
+			let quads: number[][];
+			try {
+				let words = wordsByPage.get(comment.page);
+				if (!words) {
+					const extracted = await extractLiteParseWords(snapshot, comment.page, pageCount, signal);
+					if (
+						![box.x, box.y, box.x + box.width, box.y + box.height].every(Number.isFinite) ||
+						box.width <= 0 ||
+						box.height <= 0 ||
+						Math.abs(extracted.width - box.width) > 1 ||
+						Math.abs(extracted.height - box.height) > 1
+					)
+						throw new Error("PDF viewport does not match the page crop box");
+					words = extracted.words;
+					wordsByPage.set(comment.page, words);
+				}
+				quads = matchPhrase(words, comment.text).map(({ box: word }) => {
+					if (!word) throw new Error("matched text has no usable word geometry");
+					// LiteParse measures from the top left of the visible crop, not the MediaBox.
+					const left = box.x + Math.max(0, word.x);
+					const right = box.x + Math.min(box.width, word.x + word.width);
+					const top = box.y + box.height - Math.max(0, word.y);
+					const bottom = box.y + box.height - Math.min(box.height, word.y + word.height);
+					if (!(left < right && bottom < top)) {
+						throw new Error("matched text has no usable word geometry inside the page crop");
+					}
+					return [left, top, right, top, left, bottom, right, bottom];
+				});
+			} catch (error) {
+				throw new Error(`${label}: ${(error as Error).message}`);
+			}
+			const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0]);
+			const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[5] ?? 0]);
+			const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 
-		const ctx = doc.context;
-		const id = `${NAME_PREFIX}${randomUUID()}`;
-		const annotation = ctx.register(
-			ctx.obj({
-				Type: "Annot",
-				Subtype: "Highlight",
-				Rect: rect,
-				QuadPoints: quads.flat(),
-				C: [1, 1, 0],
-				CA: 1,
-				F: 4,
-				NM: PDFHexString.fromText(id),
-				T: PDFHexString.fromText(comment.author),
-				Contents: PDFHexString.fromText(comment.comment),
-				PiFillerAnchor: PDFHexString.fromText(comment.text),
-				M: PDFString.of(date),
-				AP: { N: highlightAppearance(doc, rect, quads) },
-			}),
-		);
-		page.node.addAnnot(annotation);
-		pages.add(comment.page);
-		refs.push({ id, page: comment.page });
+			const ctx = doc.context;
+			const id = `${NAME_PREFIX}${randomUUID()}`;
+			const annotation = ctx.register(
+				ctx.obj({
+					Type: "Annot",
+					Subtype: "Highlight",
+					Rect: rect,
+					QuadPoints: quads.flat(),
+					C: [1, 1, 0],
+					CA: 1,
+					F: 4,
+					NM: PDFHexString.fromText(id),
+					T: PDFHexString.fromText(comment.author),
+					Contents: PDFHexString.fromText(comment.comment),
+					PiFillerAnchor: PDFHexString.fromText(comment.text),
+					M: PDFString.of(date),
+					AP: { N: highlightAppearance(doc, rect, quads) },
+				}),
+			);
+			page.node.addAnnot(annotation);
+			pages.add(comment.page);
+			refs.push({ id, page: comment.page });
+		}
+	} finally {
+		if (temporarySnapshot) {
+			await rm(temporarySnapshot, { recursive: true, force: true }).catch(() => {
+				throw new Error("Could not clean up temporary PDF snapshot");
+			});
+		}
 	}
 
 	const result: PdfCommentResult = {

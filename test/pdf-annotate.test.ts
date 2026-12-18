@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	link,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -235,6 +245,36 @@ test("adds owned highlight comments, lists them, and edits them in a copy", asyn
 		const leftovers = (await readdir(directory)).filter((name) => name.endsWith(".tmp"));
 		assert.deepEqual(leftovers, []);
 	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("anchors against the loaded snapshot if the source changes during extraction", async () => {
+	if (process.platform === "win32") return;
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-snapshot-test-"));
+	const originalPath = process.env.PATH;
+	try {
+		const input = join(directory, "input.pdf");
+		const output = join(directory, "output.pdf");
+		await makePdf(input);
+		const bin = join(directory, "bin");
+		await mkdir(bin);
+		const node = join(bin, "node");
+		await writeFile(
+			node,
+			`#!/bin/sh\nprintf 'changed source' > "$SNAPSHOT_TEST_INPUT"\nexec "$SNAPSHOT_TEST_NODE" "$@"\n`,
+		);
+		await chmod(node, 0o700);
+		process.env.SNAPSHOT_TEST_INPUT = input;
+		process.env.SNAPSHOT_TEST_NODE = process.execPath;
+		process.env.PATH = `${bin}:${originalPath ?? ""}`;
+		await annotatePdf(input, output, { comments: [quarterly] }, false);
+		assert.equal(await readFile(input, "utf8"), "changed source");
+		assert.equal((await listPdfComments(output))[0]?.anchor, quarterly.text);
+	} finally {
+		process.env.PATH = originalPath;
+		delete process.env.SNAPSHOT_TEST_INPUT;
+		delete process.env.SNAPSHOT_TEST_NODE;
 		await rm(directory, { recursive: true, force: true });
 	}
 });
@@ -842,4 +882,7 @@ test("schema and prompt guidance describe PDF comment creation, edits, and listi
 		),
 	);
 	assert.ok(guidelines.some((line) => /FreeText edits remove the cached appearance/.test(line)));
+	assert.ok(
+		guidelines.some((line) => /PDF comments.*existing output is replaced on success/.test(line)),
+	);
 });
