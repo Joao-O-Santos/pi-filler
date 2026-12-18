@@ -17,7 +17,26 @@ export interface LiteParseResult {
 	pages: LiteParsePage[];
 }
 
-async function runLiteParse(request: object, signal?: AbortSignal, search = false) {
+export const LITEPARSE_MAX_INPUT_BYTES = 32 * 1024 * 1024;
+
+interface SpatialBox {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+export interface SpatialWord {
+	text: string;
+	box?: SpatialBox;
+}
+
+async function runLiteParse(
+	request: object,
+	signal?: AbortSignal,
+	operation: "extraction" | "search" | "comment anchoring" = "extraction",
+) {
+	const search = operation === "search";
 	const result = await runCommand(
 		"node",
 		[fileURLToPath(new URL("./liteparse-helper.mjs", import.meta.url))],
@@ -34,7 +53,9 @@ async function runLiteParse(request: object, signal?: AbortSignal, search = fals
 			throw new Error(
 				search
 					? "PDF search timed out after 30 seconds; narrow the page range or simplify the query"
-					: "PDF extraction batch timed out after 30 seconds; narrow the page range",
+					: operation === "comment anchoring"
+						? "PDF comment anchoring timed out after 30 seconds on one page"
+						: "PDF extraction batch timed out after 30 seconds; narrow the page range",
 			);
 		}
 		throw error;
@@ -46,7 +67,7 @@ async function runLiteParse(request: object, signal?: AbortSignal, search = fals
 		);
 	if (search && result.code === 3) throw new Error("Invalid PDF search regular expression");
 	if (search && result.code === 4) throw new Error("PDF exceeds 100000 pages");
-	if (result.code !== 0) throw new Error(search ? "PDF search failed" : "PDF extraction failed");
+	if (result.code !== 0) throw new Error(`PDF ${operation} failed`);
 	return result.stdout.toString("utf8");
 }
 
@@ -96,6 +117,51 @@ export async function extractLiteParse(
 	return parsed;
 }
 
+/** Native PDF word boxes in top-left viewport coordinates, in extraction order. */
+export async function extractLiteParseWords(
+	path: string,
+	page: number,
+	expectedPages: number,
+	signal?: AbortSignal,
+): Promise<{ width: number; height: number; words: SpatialWord[] }> {
+	if (!Number.isSafeInteger(page) || page < 1 || !path || Buffer.byteLength(path) > 16_384) {
+		throw new Error("Invalid PDF comment anchoring request");
+	}
+	const output = await runLiteParse(
+		{ path, firstPage: page, lastPage: page, wordBoxes: true },
+		signal,
+		"comment anchoring",
+	);
+	try {
+		const { totalPages, width, height, words } = JSON.parse(output);
+		if (
+			totalPages !== expectedPages ||
+			!Number.isFinite(width) ||
+			!Number.isFinite(height) ||
+			width <= 0 ||
+			height <= 0 ||
+			!Array.isArray(words)
+		)
+			throw new Error();
+		return {
+			width,
+			height,
+			words: words.map(({ text, x, y, width, height }) => {
+				if (typeof text !== "string" || !/^\S+$/.test(text)) throw new Error();
+				const box =
+					[x, y, width, height, x + width, y + height].every(Number.isFinite) &&
+					width > 0 &&
+					height > 0
+						? { x, y, width, height }
+						: undefined;
+				return { text, box };
+			}),
+		};
+	} catch {
+		throw new Error("Invalid PDF comment page geometry or word data");
+	}
+}
+
 export async function searchLiteParse(
 	path: string,
 	query: string,
@@ -131,7 +197,7 @@ export async function searchLiteParse(
 	const output = await runLiteParse(
 		{ path, firstPage, lastPage, search: { query, literal, ignoreCase, maxLines, maxBytes } },
 		signal,
-		true,
+		"search",
 	);
 	try {
 		const { text, matchCount, totalBytes, truncatedBy } = JSON.parse(output);

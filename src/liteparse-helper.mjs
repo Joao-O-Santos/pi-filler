@@ -3,8 +3,9 @@ import { open } from "node:fs/promises";
 
 let LiteParse;
 
-function parsePages(bytes, firstPage, lastPage, outputFormat) {
+function parsePages(bytes, firstPage, lastPage, outputFormat, emitWordBoxes = false) {
 	return new LiteParse({
+		emitWordBoxes,
 		ocrEnabled: false,
 		quiet: true,
 		outputFormat,
@@ -69,7 +70,7 @@ async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxB
 async function main() {
 	let input = "";
 	for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-	const { path, firstPage, lastPage, search } = JSON.parse(input);
+	const { path, firstPage, lastPage, search, wordBoxes } = JSON.parse(input);
 	// Read stdin before returning a status so it cannot race with a broken input pipe.
 	try {
 		({ LiteParse } = await import("@llamaindex/liteparse"));
@@ -118,6 +119,25 @@ async function main() {
 	}
 	if (search) {
 		await searchPages(bytes, firstPage, lastPage, pattern, search);
+		return;
+	}
+	if (wordBoxes) {
+		const { totalPages, pages } = await parsePages(bytes, firstPage, lastPage, "json", true);
+		if (pages.length !== 1 || pages[0].pageNum !== firstPage) throw new Error();
+		const { width, height, textItems } = pages[0];
+		const words = textItems.flatMap((item) => {
+			if (item.words?.length) {
+				return item.words.map(({ text, x, y, width, height }) => ({ text, x, y, width, height }));
+			}
+			const tokens = item.text.match(/\S+/g) ?? [];
+			if (tokens.length === 1) {
+				const { x, y, width, height } = item;
+				return [{ text: tokens[0], x, y, width, height }];
+			}
+			// Keep the tokens for matching, but do not guess their individual positions.
+			return tokens.map((text) => ({ text }));
+		});
+		process.stdout.write(JSON.stringify({ totalPages, width, height, words }));
 		return;
 	}
 	const result = await parsePages(bytes, firstPage, lastPage, "markdown");

@@ -88,14 +88,15 @@ normalizes errors and missing-executable messages.
 
 Executables are required only on the routes that use them. Semantic
 DOCX/PPTX conversion calls `pandoc` (which can be Weavon exposed under
-that name). PDF text reads and searches use LiteParse in a Node child;
-rendering uses `pdftocairo`, and comment anchoring uses `pdftotext`.
-LibreOffice handles Office image rendering, PPTX PDF export, selected or
-eligible fallback DOCX/XLSX PDF export, and XLSX recalculation. Each
-LibreOffice conversion passes a separate temporary `UserInstallation`
-file URL, preventing reuse of a live user profile or another
-conversion's profile. Profiles and temporary PDFs are removed on
-success, failure, or cancellation.
+that name). PDF text reads, searches, and highlight anchoring use
+LiteParse in a Node child; rendering still uses `pdftocairo`.
+`pdftotext` is used only by integration tests. LibreOffice handles
+Office image rendering, PPTX PDF export, selected or eligible fallback
+DOCX/XLSX PDF export, and XLSX recalculation. Each LibreOffice
+conversion passes a separate temporary `UserInstallation` file URL,
+preventing reuse of a live user profile or another conversion's profile.
+Profiles and temporary PDFs are removed on success, failure, or
+cancellation.
 
 ## PDF
 
@@ -140,18 +141,27 @@ selected pages. Output is bounded before it leaves the child. Excerpts
 identify physical pages; tool details retain the total count and
 truncation metadata without duplicating excerpts.
 
-PDF comments (`action: patch` with `pdf_comments`) anchor each phrase
-with `pdftotext -bbox-layout` on its page: the phrase must equal a
-single run of words, and exactly one occurrence is allowed. Word boxes
-become per-word `QuadPoints`, with `Rect` covering them. Each item adds
-a Highlight annotation with `/Contents` (comment), `/T` (author), and a
-multiply-blended appearance stream. Highlight creation rejects rotated
-pages; signature fields are refused for patching. Editing uses
-`@cantoo/pdf-lib` (MIT, a maintained fork of pdf-lib) with metadata
-updates disabled, validates every item before writing, and publishes one
-atomic output. Dry runs validate without writing. Patch results include
-counts, affected pages, and ids for new comments, never comment or
-highlighted text.
+PDF comments (`action: patch` with `pdf_comments`) match an exact
+case-sensitive, whitespace-separated native phrase once in LiteParse's
+extracted word order on the selected page, including across lines. The
+child retrieves spatial word boxes without OCR once per requested page.
+It takes the path over stdin and uses the same regular-file, 32 MiB
+input, 30-second per-child, 10 MiB output, and cancellation bounds as
+text extraction. Parser diagnostics stay private. Listing and edit-only
+requests do not run LiteParse.
+
+For unrotated pages, top-left viewport boxes are mapped to PDF user
+space at the CropBox origin. The annotation uses one `QuadPoints` quad
+per word, enclosed by `Rect`. Missing or unusable geometry fails rather
+than inventing a position. These boxes are approximate: matching does
+not guarantee visual placement, especially for complex layouts. Each
+Highlight stores `/Contents` (comment), `/T` (author), and a
+multiply-blended appearance stream. Signature fields block patching.
+Mutation uses `@cantoo/pdf-lib` (MIT, a maintained fork of pdf-lib) with
+metadata updates disabled, validates every item before writing, and
+publishes one atomic output. Dry runs validate without writing. Patch
+results include counts, affected pages, and ids for new comments, never
+comment or highlighted text.
 
 `view: comments` lists non-popup, non-widget annotations with textual
 `/Contents` or rich-text `/RC`, including replies through `/IRT`. It

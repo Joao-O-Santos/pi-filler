@@ -33,7 +33,8 @@ jobs:
           sudo python3 -m venv /opt/docxquisite
           sudo /opt/docxquisite/bin/pip install --quiet git+https://gitlab.com/Joao-O-Santos/docxquisite.git
           sudo ln -sf /opt/docxquisite/bin/docxquisite /usr/local/bin/docxquisite
-          command -v docxquisite pdftotext libreoffice
+          # Poppler provides pdftocairo for rendering and pdftotext for Office test checks.
+          command -v docxquisite pdftocairo pdftotext libreoffice
           pdftotext -v
           libreoffice --version
 

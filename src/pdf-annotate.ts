@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
 	decodePDFRawStream,
@@ -11,8 +11,8 @@ import {
 	PDFRef,
 	PDFString,
 } from "@cantoo/pdf-lib";
+import { extractLiteParseWords, LITEPARSE_MAX_INPUT_BYTES, type SpatialWord } from "./liteparse.js";
 import { distinct } from "./output-path.js";
-import { commandError, type RunCommandOptions, runCommand } from "./process.js";
 
 export interface PdfComment {
 	page: number;
@@ -62,14 +62,6 @@ const ANNOTATION_NAME = PDFName.of("NM");
 const REPLY_TO = PDFName.of("IRT");
 const EXCLUDED_SUBTYPES = new Set(["/Popup", "/Widget"]);
 
-interface Word {
-	text: string;
-	xMin: number;
-	yMin: number;
-	xMax: number;
-	yMax: number;
-}
-
 const SIG_FLAGS = PDFName.of("SigFlags");
 
 const ENTITIES: Record<string, string> = {
@@ -95,28 +87,10 @@ function decodeEntities(text: string): string {
 	});
 }
 
-// Parses word boxes from `pdftotext -bbox-layout` (top-left origin, points).
-export function parseWords(html: string): { width: number; height: number; words: Word[] } {
-	const page = html.match(/<page width="([\d.]+)" height="([\d.]+)"/);
-	if (!page) throw new Error("pdftotext produced no page geometry");
-	const words = [
-		...html.matchAll(
-			/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g,
-		),
-	].map((match) => ({
-		text: decodeEntities(match[5] ?? ""),
-		xMin: Number(match[1]),
-		yMin: Number(match[2]),
-		xMax: Number(match[3]),
-		yMax: Number(match[4]),
-	}));
-	return { width: Number(page[1]), height: Number(page[2]), words };
-}
-
 // Finds the single run of words whose text equals the whitespace-separated phrase.
-export function matchPhrase(words: Word[], phrase: string): Word[] {
+export function matchPhrase(words: SpatialWord[], phrase: string): SpatialWord[] {
 	const tokens = phrase.trim().split(/\s+/);
-	const matches: Word[][] = [];
+	const matches: SpatialWord[][] = [];
 	for (let start = 0; start + tokens.length <= words.length; start++) {
 		if (tokens.every((token, offset) => words[start + offset]?.text === token)) {
 			matches.push(words.slice(start, start + tokens.length));
@@ -130,20 +104,6 @@ export function matchPhrase(words: Word[], phrase: string): Word[] {
 		);
 	}
 	return matches[0] ?? [];
-}
-
-async function pageWords(
-	source: string,
-	page: number,
-	options: RunCommandOptions,
-): Promise<{ width: number; height: number; words: Word[] }> {
-	const result = await runCommand(
-		"pdftotext",
-		["-bbox-layout", "-f", String(page), "-l", String(page), source, "-"],
-		options,
-	);
-	if (result.code !== 0) throw commandError(result, "pdftotext");
-	return parseWords(result.stdout.toString("utf8"));
 }
 
 function pdfDate(date: Date): string {
@@ -332,15 +292,24 @@ export async function annotatePdf(
 	output: string | undefined,
 	changes: PdfCommentChanges,
 	dryRun: boolean,
-	options: RunCommandOptions = {},
+	{ signal }: { signal?: AbortSignal } = {},
 ): Promise<PdfCommentResult> {
 	const comments = changes.comments ?? [];
 	const edits = changes.edits ?? [];
 	const source = resolve(path);
 	if (output) await distinct(output, [source]);
-	const bytes = await readFile(source);
+	signal?.throwIfAborted();
+	if (comments.length) {
+		const info = await stat(source);
+		if (!info.isFile()) throw new Error("PDF comment anchoring requires a regular PDF file");
+		if (info.size > LITEPARSE_MAX_INPUT_BYTES) {
+			throw new Error("PDF input exceeds 32 MiB; use a smaller PDF file");
+		}
+	}
+	const bytes = await readFile(source, { signal });
 	const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-	assertSupportedDocument(doc, doc.getPageCount(), comments);
+	const pageCount = doc.getPageCount();
+	assertSupportedDocument(doc, pageCount, comments);
 
 	const commentsById = new Map(annotations(doc).map((entry) => [entry.id, entry]));
 	const seen = new Set<string>();
@@ -361,31 +330,44 @@ export async function annotatePdf(
 		if (target.locator) target.dict.set(ANNOTATION_NAME, PDFHexString.fromText(edit.id));
 	}
 
-	const wordsByPage = new Map<number, Word[]>();
+	const wordsByPage = new Map<number, SpatialWord[]>();
 	const pages = new Set<number>();
 	const refs: PdfCommentRef[] = [];
 	for (const [index, comment] of comments.entries()) {
 		const label = `comment ${index + 1} (page ${comment.page})`;
 		const page = doc.getPage(comment.page - 1);
 		const box = page.getCropBox();
-		if (!wordsByPage.has(comment.page)) {
-			const extracted = await pageWords(source, comment.page, options);
-			wordsByPage.set(comment.page, extracted.words);
-		}
-		let matched: Word[];
+		let quads: number[][];
 		try {
-			matched = matchPhrase(wordsByPage.get(comment.page) ?? [], comment.text);
+			let words = wordsByPage.get(comment.page);
+			if (!words) {
+				const extracted = await extractLiteParseWords(source, comment.page, pageCount, signal);
+				if (
+					![box.x, box.y, box.x + box.width, box.y + box.height].every(Number.isFinite) ||
+					box.width <= 0 ||
+					box.height <= 0 ||
+					Math.abs(extracted.width - box.width) > 1 ||
+					Math.abs(extracted.height - box.height) > 1
+				)
+					throw new Error("PDF viewport does not match the page crop box");
+				words = extracted.words;
+				wordsByPage.set(comment.page, words);
+			}
+			quads = matchPhrase(words, comment.text).map(({ box: word }) => {
+				if (!word) throw new Error("matched text has no usable word geometry");
+				// LiteParse measures from the top left of the visible crop, not the MediaBox.
+				const left = box.x + Math.max(0, word.x);
+				const right = box.x + Math.min(box.width, word.x + word.width);
+				const top = box.y + box.height - Math.max(0, word.y);
+				const bottom = box.y + box.height - Math.min(box.height, word.y + word.height);
+				if (!(left < right && bottom < top)) {
+					throw new Error("matched text has no usable word geometry inside the page crop");
+				}
+				return [left, top, right, top, left, bottom, right, bottom];
+			});
 		} catch (error) {
 			throw new Error(`${label}: ${(error as Error).message}`);
 		}
-
-		const quads = matched.map((word) => {
-			const left = box.x + word.xMin;
-			const right = box.x + word.xMax;
-			const top = box.y + box.height - word.yMin;
-			const bottom = box.y + box.height - word.yMax;
-			return [left, top, right, top, left, bottom, right, bottom];
-		});
 		const xs = quads.flatMap((quad) => [quad[0] ?? 0, quad[2] ?? 0]);
 		const ys = quads.flatMap((quad) => [quad[1] ?? 0, quad[5] ?? 0]);
 		const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -420,13 +402,15 @@ export async function annotatePdf(
 		editCount: edits.length,
 		pages: [...pages].sort((a, b) => a - b),
 	};
+	signal?.throwIfAborted();
 	if (dryRun) return result;
 	if (!output) throw new Error("PDF comment output is required");
 
 	const target = resolve(output);
 	const temporary = join(dirname(target), `.${target.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
 	try {
-		await writeFile(temporary, await doc.save());
+		await writeFile(temporary, await doc.save(), { signal, mode: 0o600 });
+		signal?.throwIfAborted();
 		await rename(temporary, target);
 	} finally {
 		await rm(temporary, { force: true });

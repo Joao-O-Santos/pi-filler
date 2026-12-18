@@ -81,7 +81,7 @@ combination and supply only its relevant fields:
 | PDF | `read` | `image` | `output`; optional `first_page`, `last_page` |
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
 | PDF | `read` | `comments` | none |
-| PDF | `patch` | omitted | `output` and `pdf_comments` and/or `pdf_comment_edits`; optional `dry_run` |
+| PDF | `patch` | omitted | distinct `output` and `pdf_comments` (approximate native-text highlights) and/or `pdf_comment_edits`; optional `dry_run` |
 | PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; XLSX defaults to `gridcraft` (no disjoint print areas); PPTX uses `libreoffice` |
 | XLSX | `read` | `structure` | none |
 | XLSX | `read` | `image` | `output`; optional `first_page`, `last_page` select resulting workbook print pages |
@@ -176,14 +176,18 @@ inputs.
   limits input PDFs to 32 MiB and the whole search to 30 seconds; limit
   failures return no partial results. Select fewer pages or simplify the
   regex if a search times out.
-- Comments (`patch`, `pdf_comments`) add highlight annotations with
-  comment text and an author to existing text. Each item names a 1-based
-  `page`, an exact case-sensitive `text` phrase that must match exactly
-  once on that page, a `comment`, and an `author`. One call accepts 1 to
-  100 items, validates all of them, and publishes one new output.
-  Results return the new comment ids and counts, never comment or
-  highlighted text. Rotated pages and signature fields are rejected.
-  Input is not modified.
+- Comments (`patch`, `pdf_comments`) add approximate native-text
+  highlights using local LiteParse word boxes, without OCR. Each item
+  names a 1-based `page`, a case-sensitive `text` phrase that must match
+  exactly once in the page's extracted word order, a `comment`, and an
+  `author`. The phrase can be one word or span words and lines. Unusable
+  geometry is rejected; placement is not guaranteed even when text
+  matches. Inspect the output visually if placement matters. New
+  highlights require a regular PDF up to 32 MiB and unrotated target
+  pages; signature fields block patching. One call accepts 1 to 100
+  items and publishes one atomic output after validation. The input is
+  not modified. Patch results return counts, pages, and new comment ids,
+  never comment or highlighted text.
 - Edits (`patch`, `pdf_comment_edits`) replace text on supported PDF
   annotations, including comments made by other applications. Use ids
   from `view: comments` or a prior patch result; stale or unknown ids
@@ -711,7 +715,8 @@ Required for the corresponding operations:
 - [GridCraft](https://github.com/storytold/gridcraft)'s `gridcraft-cli`
   for preferred or explicitly selected XLSX PDF export; pi-filler does
   not install or download it;
-- `pdftotext` for PDF comment anchoring;
+- Node.js on `PATH` and the LiteParse native addon for PDF text reads,
+  search, and new highlight comments;
 - `pdftocairo` for PDF, DOCX, PPTX, and XLSX page rendering;
 - separately installed `docxquisite` on `PATH` for DOCX tracked
   replacement only.
@@ -731,7 +736,8 @@ make site
 `make verify` runs typechecking, lint and formatting checks,
 deterministic tests, project-wide line/function coverage checks, and
 `npm pack --dry-run`. `make site` builds the static site after changes
-to documentation.
+to documentation. Some integration tests use `pdftotext` to check
+rendered PDFs; it is not required by the extension itself.
 
 Dependencies and CI actions follow current upstream releases rather than
 being pinned. GitLab is canonical; GitHub may mirror the repository,

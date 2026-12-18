@@ -4,29 +4,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	decodePDFRawStream,
 	degrees,
 	PDFArray,
 	PDFDict,
 	PDFDocument,
 	PDFHexString,
 	PDFName,
+	PDFNumber,
+	PDFRawStream,
 	type PDFRef,
 	StandardFonts,
 } from "@cantoo/pdf-lib";
 import extension, { executeFiller, fillerSchema } from "../src/index.js";
-import { annotatePdf, listPdfComments, matchPhrase, parseWords } from "../src/pdf-annotate.js";
-import { runCommand } from "../src/process.js";
-
-async function commandAvailable(name: string): Promise<boolean> {
-	return runCommand(name, ["-v"]).then(
-		() => true,
-		() => false,
-	);
-}
+import { extractLiteParse } from "../src/liteparse.js";
+import { annotatePdf, listPdfComments, matchPhrase } from "../src/pdf-annotate.js";
 
 async function makePdf(
 	path: string,
-	options: { rotate?: number; sign?: boolean; foreignHighlight?: boolean } = {},
+	options: {
+		rotate?: number;
+		sign?: boolean;
+		foreignHighlight?: boolean;
+		crop?: [number, number, number, number];
+	} = {},
 ): Promise<void> {
 	const doc = await PDFDocument.create();
 	const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -39,6 +40,7 @@ async function makePdf(
 	for (const [index, line] of lines.entries()) {
 		page.drawText(line, { x: 72, y: 700 - index * 30, size: 14, font });
 	}
+	if (options.crop) page.setCropBox(...options.crop);
 	if (options.rotate !== undefined) page.setRotation(degrees(options.rotate));
 	if (options.sign) {
 		doc.catalog.set(PDFName.of("AcroForm"), doc.context.obj({ SigFlags: 3, Fields: [] }));
@@ -129,28 +131,9 @@ const quarterly = {
 	author: "Reviewer",
 };
 
-test("parses pdftotext word boxes and decodes entities", () => {
-	const html = `<page width="612.000000" height="792.000000">
-<word xMin="1.5" yMin="2.5" xMax="3.5" yMax="4.5">Tom&amp;Jerry</word>
-<word xMin="5" yMin="6" xMax="7" yMax="8">&#8212;&#x41;</word>
-</page>`;
-	const parsed = parseWords(html);
-	assert.equal(parsed.width, 612);
-	assert.equal(parsed.height, 792);
-	assert.deepEqual(
-		parsed.words.map((word) => word.text),
-		["Tom&Jerry", "—A"],
-	);
-	assert.throws(() => parseWords("<doc/>"), /no page geometry/);
-});
-
 test("matches one exact phrase and rejects missing or repeated phrases", () => {
-	const words = ["a", "quarterly", "revenue", "b", "quarterly", "revenue."].map((text, index) => ({
+	const words = ["a", "quarterly", "revenue", "b", "quarterly", "revenue."].map((text) => ({
 		text,
-		xMin: index,
-		yMin: 0,
-		xMax: index + 1,
-		yMax: 1,
 	}));
 	assert.deepEqual(
 		matchPhrase(words, "revenue.").map((word) => word.text),
@@ -160,8 +143,7 @@ test("matches one exact phrase and rejects missing or repeated phrases", () => {
 	assert.throws(() => matchPhrase(words, "quarterly"), /matched 2 times/);
 });
 
-test("adds owned highlight comments, lists them, and edits them in place", async (t) => {
-	if (!(await commandAvailable("pdftotext"))) return t.skip("pdftotext is not installed");
+test("adds owned highlight comments, lists them, and edits them in a copy", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-comment-"));
 	try {
 		const input = join(directory, "input.pdf");
@@ -248,10 +230,74 @@ test("adds owned highlight comments, lists them, and edits them in place", async
 		);
 		assert.equal(editedAnnotation?.get(PDFName.of("Rect"))?.toString(), rect);
 
-		const text = await runCommand("pdftotext", ["-f", "1", "-l", "1", second, "-"]);
-		assert.match(text.stdout.toString("utf8"), /quarterly revenue/);
+		const text = await extractLiteParse(second, { firstPage: 1, lastPage: 1 });
+		assert.match(text.pages[0]?.text ?? "", /quarterly revenue/);
 		const leftovers = (await readdir(directory)).filter((name) => name.endsWith(".tmp"));
 		assert.deepEqual(leftovers, []);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("places real highlight quads on single words and across lines with a nonzero crop origin", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-comment-geometry-"));
+	try {
+		const input = join(directory, "input.pdf");
+		const output = join(directory, "output.pdf");
+		await makePdf(input, { crop: [40, 100, 500, 630] });
+		await annotatePdf(
+			input,
+			output,
+			{
+				comments: [
+					{ ...quarterly, text: "fox" },
+					{ ...quarterly, text: "dog\nSecond line" },
+				],
+			},
+			false,
+		);
+		const annots = await pageOneAnnotations(output);
+		assert.equal(annots.length, 2);
+		const numbers = (array: PDFArray) =>
+			Array.from({ length: array.size() }, (_, i) => array.lookup(i, PDFNumber).asNumber());
+		// Check against the drawing positions in PDF user space, not against LiteParse output.
+		const expected = [
+			[[178.6, 197.3, 700]],
+			[
+				[325.7, 349, 700],
+				[72, 119.5, 670],
+				[123.4, 145.2, 670],
+			],
+		];
+		for (const [index, annot] of annots.entries()) {
+			const quads = numbers(annot.lookup(PDFName.of("QuadPoints"), PDFArray));
+			const rect = numbers(annot.lookup(PDFName.of("Rect"), PDFArray));
+			const targets = expected[index] ?? [];
+			assert.equal(quads.length, targets.length * 8);
+			for (const [i, [x, end, baseline]] of targets.entries()) {
+				assert.ok(x !== undefined && end !== undefined && baseline !== undefined);
+				const [left, top, right, y2, x3, bottom, x4, y4] = quads.slice(i * 8, i * 8 + 8);
+				assert.ok(
+					left !== undefined && top !== undefined && right !== undefined && bottom !== undefined,
+				);
+				assert.ok(Math.abs(left - x) < 2 && Math.abs(right - end) < 2);
+				assert.ok(top > baseline + 5 && top < baseline + 17);
+				assert.ok(bottom < baseline + 2 && bottom > baseline - 8);
+				assert.deepEqual([y2, x3, x4, y4], [top, left, right, bottom]);
+			}
+			const edges = (offset: number) => quads.filter((_, i) => i % 8 === offset);
+			assert.deepEqual(rect, [
+				Math.min(...edges(0)),
+				Math.min(...edges(5)),
+				Math.max(...edges(2)),
+				Math.max(...edges(1)),
+			]);
+			const appearance = annot.lookup(PDFName.of("AP"), PDFDict).lookup(PDFName.of("N"));
+			assert.ok(appearance instanceof PDFRawStream);
+			assert.deepEqual(numbers(appearance.dict.lookup(PDFName.of("BBox"), PDFArray)), rect);
+			const operators = new TextDecoder().decode(decodePDFRawStream(appearance).decode());
+			assert.equal(operators.match(/ h f/g)?.length, targets.length);
+		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -532,8 +578,7 @@ test("stale content-bound IDs fail closed before publication", async () => {
 	}
 });
 
-test("adds and edits in one atomic call; dry runs never write", async (t) => {
-	if (!(await commandAvailable("pdftotext"))) return t.skip("pdftotext is not installed");
+test("adds and edits in one atomic call; dry runs never write", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-comment-mixed-"));
 	try {
 		const input = join(directory, "input.pdf");
@@ -567,13 +612,31 @@ test("adds and edits in one atomic call; dry runs never write", async (t) => {
 		assert.equal(mixed.comments?.length, 1);
 		const listed = await listPdfComments(output);
 		assert.deepEqual(listed.map((entry) => entry.comment).sort(), ["changed", "new"]);
+
+		const before = await readFile(output);
+		await assert.rejects(
+			annotatePdf(
+				first,
+				output,
+				{
+					edits: [{ id, comment: "must not publish" }],
+					comments: [quarterly, { ...quarterly, text: "not present" }],
+				},
+				false,
+			),
+			/comment 2.*not found/,
+		);
+		await assert.rejects(
+			annotatePdf(first, output, { comments: [quarterly] }, false, { signal: AbortSignal.abort() }),
+			/aborted/i,
+		);
+		assert.deepEqual(await readFile(output), before);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
 });
 
-test("rejects unknown and duplicate IDs while allowing foreign comment edits", async (t) => {
-	if (!(await commandAvailable("pdftotext"))) return t.skip("pdftotext is not installed");
+test("rejects unknown and duplicate IDs while allowing foreign comment edits", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-comment-ids-"));
 	try {
 		const input = join(directory, "input.pdf");
@@ -624,8 +687,7 @@ test("rejects unknown and duplicate IDs while allowing foreign comment edits", a
 	}
 });
 
-test("rejects unsupported comment targets without writing", async (t) => {
-	if (!(await commandAvailable("pdftotext"))) return t.skip("pdftotext is not installed");
+test("rejects unsupported comment targets without writing", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-comment-dry-"));
 	try {
 		const input = join(directory, "input.pdf");
@@ -656,6 +718,14 @@ test("rejects unsupported comment targets without writing", async (t) => {
 			/comment 1 \(page 1\): text was not found on the page/,
 		);
 
+		const mismatched = join(directory, "mismatched.pdf");
+		await makePdf(mismatched, { crop: [40, 100, 900, 730] });
+		await assert.rejects(
+			() => annotatePdf(mismatched, output, { comments: [comment] }, false),
+			/viewport does not match the page crop box/,
+		);
+		assert.deepEqual((await readdir(directory)).sort(), ["input.pdf", "mismatched.pdf"]);
+
 		const rotated = join(directory, "rotated.pdf");
 		await makePdf(rotated, { rotate: 90 });
 		await assert.rejects(
@@ -674,8 +744,7 @@ test("rejects unsupported comment targets without writing", async (t) => {
 	}
 });
 
-test("filler routes PDF comment patches and comment listing", async (t) => {
-	if (!(await commandAvailable("pdftotext"))) return t.skip("pdftotext is not installed");
+test("filler routes PDF comment patches and comment listing", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "pi-filler-pdf-route-"));
 	try {
 		const pdf = join(directory, "input.pdf");
@@ -752,6 +821,7 @@ test("schema and prompt guidance describe PDF comment creation, edits, and listi
 		{ maxItems?: number; description?: string }
 	>;
 	assert.equal(properties.pdf_comments?.maxItems, 100);
+	assert.match(properties.pdf_comments?.description ?? "", /approximate.*LiteParse.*no OCR/);
 	assert.equal(properties.pdf_comment_edits?.maxItems, 100);
 	assert.match(properties.pdf_comment_edits?.description ?? "", /other PDF applications/);
 	let guidelines: string[] = [];
@@ -760,7 +830,9 @@ test("schema and prompt guidance describe PDF comment creation, edits, and listi
 			guidelines = definition.promptGuidelines ?? [];
 		},
 	} as never);
-	assert.ok(guidelines.some((line) => /PDF comments.*pdf_comments/.test(line)));
+	assert.ok(
+		guidelines.some((line) => /PDF comments.*pdf_comments.*approximate, not guaranteed/.test(line)),
+	);
 	assert.ok(
 		guidelines.some(
 			(line) =>

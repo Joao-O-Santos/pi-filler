@@ -5,8 +5,8 @@ stages:
   - pages
   - release
 
-# Test tooling needed by `make verify`: LibreOffice, Poppler, and
-# docxquisite. Only jobs that run the test suite extend this.
+# Test tooling: LibreOffice, Poppler (pdftocairo for rendering and
+# pdftotext for Office test checks), and docxquisite.
 .verify-tools:
   before_script:
     - apt-get update
@@ -14,6 +14,7 @@ stages:
     - npm install
     - node scripts/install-latest-pandoc.mjs
     - pandoc --version
+    - pdftocairo -v
     - pdftotext -v
     - libreoffice --version
     - python3 -m venv /opt/docxquisite
@@ -33,7 +34,7 @@ verify-wordcraft:
     PI_FILLER_REQUIRE_WORDCRAFT: "1"
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-dejavu-core fonts-liberation poppler-utils
+    - apt-get install -y --no-install-recommends fonts-crosextra-carlito fonts-dejavu-core fonts-liberation
     - npm install
     - node scripts/install-latest-pandoc.mjs
     - node scripts/install-latest-craft-cli.mjs wordcraft /usr/local/bin/wordcraft-cli

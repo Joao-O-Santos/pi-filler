@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T13:28:33Z",
+  "confirmedAt": "2026-12-18T14:22:44Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:4d46033bd588c30c7f10b70b0dc54cf257639ba5e9bf50ec832b7a50de6c7255",
+      "fingerprint": "sha256:a3bd880307bd5de41345d249f5d4335233bc1059f0591c4855e956a192d42475",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T13:28:33Z",
-        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
+        "at": "2026-12-18T14:22:44Z",
+        "reason": "Verified approximate LiteParse PDF highlights, including synthetic crop and multiline geometry. make verify and make site passed."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:767ed49e52cc1ed68cd868df92ac57e3c8831ddcdf9bb3edd77ee4459e513b68",
+      "fingerprint": "sha256:bb720f75a31232af66b2fcbc40cefe6d21bde18913508c549ba8cf647be30d1b",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:28:33Z",
-        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
+        "at": "2026-12-18T14:22:44Z",
+        "reason": "Documented bounded native word extraction, CropBox mapping, and transactional publication."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:d50de4993bc506d79f21eb7d76b62b394e3010202f421a9cc8ed64141857ab2e",
+      "fingerprint": "sha256:e756253d91653c9ca32b5b43c24944bd6ff3626bc10c1e2b9d82134502471a90",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:28:33Z",
-        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
+        "at": "2026-12-18T14:22:44Z",
+        "reason": "Synchronized PDF comment guidance, approximate placement limits, and production versus test dependencies."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:ffeec385bccce17f2126c173015741307da67d17f335aa7f72bb47460dc36670",
+      "fingerprint": "sha256:adc2513a88a14d247d858e8ed00eaeb3ec4e5445e7c3487143f27d1c96b9db87"},{
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:23:29Z",
-        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
+        "at": "2026-12-18T14:22:44Z",
+        "reason": "Recorded the LiteParse highlight change and remaining Poppler uses."
       }
     }
   ]

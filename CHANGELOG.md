@@ -22,8 +22,11 @@
 - PDF search now uses LiteParse's extracted text without OCR and no
   longer requires pdfgrep. Patterns use Unicode JavaScript regex syntax;
   use `literal: true` for exact strings. Counts cover every matching
-  line in the selected pages even when excerpts are truncated. Poppler
-  remains required for image rendering and PDF comment anchors.
+  line in the selected pages even when excerpts are truncated.
+- New PDF highlights use approximate LiteParse native-text word boxes
+  instead of `pdftotext`. Phrases can cross lines; placement is not
+  guaranteed. Unusable geometry is rejected. Poppler is still used for
+  image rendering, and `pdftotext` remains in Office integration tests.
 - Use ordinary temporary copies for Office PDF export and a targeted
   XLSX print-area check instead of ZIP repacking and print-plan
   validation. Preserve atomic publication and report cleanup failures.

@@ -289,8 +289,8 @@ test("PDF export reports cleanup failure without hiding the outcome or leaking d
 });
 
 test("real WordCraft strict DOCX export honors review visibility on synthetic markup", async (t) => {
-	for (const executable of ["wordcraft-cli", "pandoc", "pdftotext"]) {
-		const probe = spawnSync(executable, [executable === "pdftotext" ? "-v" : "--version"], {
+	for (const executable of ["wordcraft-cli", "pandoc"]) {
+		const probe = spawnSync(executable, ["--version"], {
 			timeout: 5000,
 		});
 		if (probe.error && "code" in probe.error && probe.error.code === "ENOENT") {
