@@ -221,13 +221,17 @@ not native render memory. The child has a 30-second timeout, supports
 cancellation, and suppresses parser diagnostics. No image bytes travel
 through the subprocess pipe.
 
-The child writes into a private sibling directory cleaned on all exits.
-The parent checks cancellation before publication and reports
-`prefix-N.png` paths in physical page order. Only after a successful
-render does it begin replacing images and removing stale prefix matches
-(including old zero-padded names and pages outside the range). Use a
-fresh prefix to retain earlier renders. Publication is per-file, not
-atomic across the whole set.
+The child writes into a private staging directory cleaned on all exits.
+The parent builds complete filenames inside the output directory and
+reports `prefix-N.png` paths in physical PDF page order. After a
+successful render it queues publication by the real output directory, so
+equivalent directory and prefix spellings serialize. Before any
+replacement or removal it checks cancellation and rejects affected paths
+that alias the original source or temporary PDF. This is not a lock
+against external path changes. Cleanup covers only numbered matches
+(including padded names and pages outside the range), not an unnumbered
+`prefix.png`. Use a fresh prefix to retain earlier renders. Publication
+is per-file, not atomic across the whole set.
 
 ## XLSX
 
@@ -359,10 +363,11 @@ lossy rather than a round-trip representation of slide layout,
 animation, themes, or every object.
 
 PPTX image reads convert the presentation to PDF through LibreOffice,
-then use the common PDF renderer to create numbered PNG slide images.
-Page ranges are 1-based and inclusive. Final PPTX PDF export also uses
-LibreOffice; Pandoc/Weavon semantic conversion does not render slides.
-There is no DeckCraft route.
+then use the common PDF renderer to create numbered PNG page images.
+Ranges are 1-based and inclusive in the converted PDF, where page
+numbers can differ from original slide indices if hidden slides are
+omitted. Final PPTX PDF export also uses LibreOffice; Pandoc/Weavon
+semantic conversion does not render slides. There is no DeckCraft route.
 
 ## PPTX OOXML
 

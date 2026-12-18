@@ -50,7 +50,8 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*disjoint.*PPTX uses libreoffice.*Explicit choices never fall back/,
 	);
 	assert.match(String(props.wordcraft_review.description), /ask if unclear/);
-	assert.match(String(props.last_page.description), /DOCX\/PPTX\/XLSX image read/);
+	assert.match(String(props.first_page.description), /converted PDF, not a PPTX slide index/);
+	assert.match(String(props.last_page.description), /DOCX\/PPTX\/XLSX image read.*converted PDF/);
 	assert.match(String(props.xlsx_recalculate.description), /unless overwrite_original/);
 	assert.match(
 		String(props.xlsx_recalculate.description),
@@ -66,7 +67,7 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	);
 	assert.match(
 		String(props.output.description),
-		/replace all matching prefix images.*outside the selected page range.*fresh prefix/,
+		/matching numbered PNGs.*outside the selected range.*unnumbered files.*fresh prefix.*alias the source/,
 	);
 	assert.match(String(props.view.description), /full unpaginated list.*sensitive/);
 	assert.match(
@@ -75,7 +76,8 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	);
 	for (const requirement of [
 		/column_map.*selected CSV ordinals.*Positive decimal keys without leading zeros.*has_header=true.*case-sensitive.*case-insensitive/,
-		/image output.*replaces all matching prefix images.*fresh prefix/,
+		/image output.*replaces matching numbered PNGs.*unnumbered files.*fresh prefix.*alias the source/,
+		/image output.*inclusive PDF pages, not original PPTX slide indices/,
 		/Listing returns the full unpaginated list.*sensitive/,
 		/xlsx_recalculate.*Check written: zero formulas leave output untouched/,
 		/action export.*when WordCraft is used, ask.*wordcraft_review.*clean.*markup/,

@@ -1,5 +1,23 @@
 import { realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { withFileMutationQueue as queueFileMutation } from "@earendil-works/pi-coding-agent";
+
+export async function withFileMutationQueue<T>(
+	output: string,
+	mutate: () => Promise<T>,
+): Promise<T> {
+	let started = false;
+	try {
+		return await queueFileMutation(output, () => {
+			started = true;
+			return mutate();
+		});
+	} catch (error) {
+		// Pi's queue can fail resolving the key before it calls the operation.
+		if (!started) throw new Error("Could not resolve output path for file mutation");
+		throw error;
+	}
+}
 
 async function aliases(input: string, output: string): Promise<boolean> {
 	if (input === output) return true;

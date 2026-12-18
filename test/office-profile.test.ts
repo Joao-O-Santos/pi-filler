@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	access,
+	chmod,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -87,7 +97,7 @@ test("concurrent office renders have unique encoded profiles and clean all tempo
 			);
 			const image = join(directory, `${format}-render-2.png`);
 			assert.deepEqual(result, {
-				text: `Rendered 1 ${format === "pptx" ? "slide" : "page"} image:\n${image}`,
+				text: `Rendered 1 PDF page image:\n${image}`,
 				details: { files: [image] },
 			});
 			const bytes = await readFile(image);
@@ -109,6 +119,18 @@ test("concurrent office renders have unique encoded profiles and clean all tempo
 		await assert.rejects(access(record.profile), { code: "ENOENT" });
 		await assert.rejects(access(dirname(record.profile)), { code: "ENOENT" });
 	}
+	assert.deepEqual(await readdir(scratch), []);
+});
+
+test("Office image publication checks the original input, not just the temporary PDF", async (t) => {
+	const { directory, scratch } = await fixture(t);
+	const request = input("pptx", directory);
+	const target = `${request.output}-1.png`;
+	await writeFile(target, "source");
+	await symlink(target, request.path);
+	await assert.rejects(executeFiller({ ...request, last_page: 1 }, directory), /aliases an input/);
+	assert.equal(await readFile(request.path, "utf8"), "source");
+	assert.equal(await readFile(target, "utf8"), "source");
 	assert.deepEqual(await readdir(scratch), []);
 });
 

@@ -40,6 +40,13 @@
   XLSX print-area check instead of ZIP repacking and print-plan
   validation. Preserve atomic publication and report cleanup failures.
 
+### Fixed
+
+- Image publication rejects output or stale PNGs that alias the input,
+  confines filenames to the output directory, and serializes equivalent
+  destinations. Cleanup leaves unnumbered PNGs alone. PPTX image ranges
+  and results refer to converted PDF pages rather than slide indices.
+
 ## 0.7.0 --- 2026-12-10
 
 ### Added

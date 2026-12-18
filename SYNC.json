@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T15:32:15Z",
+  "confirmedAt": "2026-12-18T15:40:22Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,20 +15,20 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:320913bb41a60b6ae3a422b065ef553286695df15783364fc1116cca12126517",
+      "fingerprint": "sha256:a9dd52662bb5e90b36acf0840b60e52ffb3ddc0fd708a555bc2ed37dfa39ab54",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:32:15Z",
-        "reason": "Documented the shared static screenshot path, cancellation, limits, and output replacement."
+        "at": "2026-12-18T15:40:22Z",
+        "reason": "Documented safe image publication, directory queue keys, and converted PDF page indices."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:39f9f3dea0267bc50bec3f6ea681225355ddfe9bcf6766d888bc23da82dd0271",
+      "fingerprint": "sha256:385a5d6b3dc9a253d891712e1eaf6710cb8f662ab81e98c32904dc2202427029",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:32:15Z",
-        "reason": "Synchronized image output names, selection limits, and CropBox, resolution, and form trade-offs."
+        "at": "2026-12-18T15:40:22Z",
+        "reason": "Synchronized numbered PNG replacement, source alias rejection, and PPTX image ranges with the tool contract."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:b2aa556a70c0f51e7228150477ee2956007137e4396f6ae02b58d1c584e40627",
+      "fingerprint": "sha256:93f1e87193f77039db4e9327485a28480d2bb48e3908246fdb52b754ba8471df",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T15:32:15Z",
-        "reason": "Recorded the renderer replacement and changed image behavior."
+        "at": "2026-12-18T15:40:22Z",
+        "reason": "Recorded the image publication fixes and corrected PPTX page wording."
       }
     }
   ]

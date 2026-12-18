@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import fs, {
+	link,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	truncate,
+	writeFile,
+} from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -51,9 +62,8 @@ test("LiteParse images preserve physical numbering, PDF rotation and CropBox", a
 	assert.deepEqual(form, noForm, "static screenshots should omit this AcroForm appearance");
 	assert.notDeepEqual(turned, noForm, "rotation should retain drawn content");
 	assert.equal(await readFile(join(dir, `${output}-notes.png`), "utf8"), "unrelated");
-	for (const name of [`${output}.png`, `${output}-09.png`]) {
-		await assert.rejects(readFile(join(dir, name)), { code: "ENOENT" });
-	}
+	assert.equal(await readFile(join(dir, `${output}.png`), "utf8"), "legacy unnumbered");
+	await assert.rejects(readFile(join(dir, `${output}-09.png`)), { code: "ENOENT" });
 
 	const subset = await executeFiller({ ...request, first_page: 2, last_page: 3 }, dir);
 	assert.deepEqual(subset.details.files, all.slice(1, 3));
@@ -64,9 +74,108 @@ test("LiteParse images preserve physical numbering, PDF rotation and CropBox", a
 	assert.deepEqual(await readdir(dir), [
 		`${output}-10.png`,
 		`${output}-notes.png`,
+		`${output}.png`,
 		"synthetic.pdf",
 	]);
 	assert.deepEqual(await readFile(join(dir, request.path)), Buffer.from(original));
+});
+
+async function imageFixture(t: test.TestContext) {
+	const dir = await mkdtemp(join(tmpdir(), "pi-filler-image-publication-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const pdf = await PDFDocument.create();
+	pdf.addPage([72, 72]);
+	pdf.addPage([72, 72]);
+	return { dir, bytes: Buffer.from(await pdf.save()) };
+}
+
+for (const alias of ["direct", "source symlink", "hard link", "output symlink"] as const) {
+	test(`image publication preserves input on collision (${alias})`, async (t) => {
+		const { dir, bytes } = await imageFixture(t);
+		const collision = join(dir, "render-2.png");
+		const source = alias === "direct" ? collision : join(dir, "source.pdf");
+		if (alias === "source symlink") {
+			await writeFile(collision, bytes);
+			await symlink(collision, source);
+		} else {
+			await writeFile(source, bytes);
+			if (alias === "hard link") await link(source, collision);
+			if (alias === "output symlink") await symlink(source, collision);
+		}
+		const prior = join(dir, "render-1.png");
+		await writeFile(prior, "previous image");
+		const request = {
+			format: "pdf",
+			action: "read",
+			view: "image",
+			path: source,
+			output: "render",
+		} as const;
+		for (const last_page of [1, 2]) {
+			// Page 2 would be deleted in the first call and replaced in the second.
+			await assert.rejects(executeFiller({ ...request, last_page }, dir), /input/);
+			assert.deepEqual(await readFile(source), bytes);
+			assert.deepEqual(await readFile(collision), bytes);
+			assert.equal(await readFile(prior, "utf8"), "previous image");
+		}
+	});
+}
+
+test("dot prefixes stay in their output directory", async (t) => {
+	const { dir, bytes } = await imageFixture(t);
+	await writeFile(join(dir, "source.pdf"), bytes);
+	for (const prefix of ["..", "."]) {
+		const result = await executeFiller(
+			{ path: "source.pdf", view: "image", output: `images/${prefix}.png`, last_page: 1 },
+			dir,
+		);
+		assert.deepEqual(result.details.files, [join(dir, "images", `${prefix}-1.png`)]);
+	}
+	assert.deepEqual(await readdir(dir), ["images", "source.pdf"]);
+});
+
+test("a fresh numbered-looking prefix does not remove another family's image", async (t) => {
+	const { dir, bytes } = await imageFixture(t);
+	await writeFile(join(dir, "source.pdf"), bytes);
+	const request = { path: "source.pdf", view: "image" } as const;
+	await executeFiller({ ...request, output: "report", first_page: 2 }, dir);
+	const image = join(dir, "report-2.png");
+	const previous = await readFile(image);
+	await executeFiller({ ...request, output: "report-2.png", last_page: 1 }, dir);
+	assert.deepEqual(await readFile(image), previous);
+	assert.deepEqual(await readdir(dir), ["report-2-1.png", "report-2.png", "source.pdf"]);
+});
+
+test("equivalent image destinations use the same publication queue", async (t) => {
+	const { dir, bytes } = await imageFixture(t);
+	await writeFile(join(dir, "report.pdf"), bytes);
+	await mkdir(join(dir, "images"));
+	await symlink(join(dir, "images"), join(dir, "alias"), "dir");
+	// Observe the keys resolved by Pi's queue without relying on child process timing.
+	const queuePaths = t.mock.method(fs, "realpath");
+	syncBuiltinESMExports();
+	t.after(() => {
+		queuePaths.mock.restore();
+		syncBuiltinESMExports();
+	});
+	await Promise.all(
+		["images/", "images/report", "alias/report.PNG"].map((output, i) =>
+			executeFiller(
+				{
+					path: "report.pdf",
+					view: "image",
+					output,
+					first_page: i === 1 ? 2 : 1,
+					last_page: i === 1 ? 2 : 1,
+				},
+				dir,
+			),
+		),
+	);
+	assert.equal(queuePaths.mock.callCount(), 3);
+	const keys = await Promise.all(queuePaths.mock.calls.map(({ result }) => result));
+	assert.equal(new Set(keys).size, 1);
+	assert.equal((await readdir(join(dir, "images"))).length, 1);
 });
 
 test("PDF screenshot failures preserve prior output and clean staging files", async (t) => {

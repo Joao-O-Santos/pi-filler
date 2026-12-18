@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { withFileMutationQueue as queueFileMutation } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { type DocxPatchSet, inspectDocx, inspectDocxReview, patchDocx } from "./docx.js";
 import { composeDocx, docxComposeSchema } from "./docx-compose.js";
 import { docxLayoutSchema, inspectDocxLayout, patchDocxLayout } from "./docx-layout.js";
 import { exportOfficePdf } from "./office-export.js";
+import { withFileMutationQueue } from "./output-path.js";
 import {
 	readDocxText,
 	readPptxText,
@@ -300,7 +300,7 @@ export const fillerSchema = Type.Object(
 		output: Type.Optional(
 			Type.String({
 				description:
-					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. Required for view=image: output directory (existing or ending in /) or PNG prefix; writes prefix-N.png (physical page N), not inline images. Successful reads replace all matching prefix images, even outside the selected page range; use a fresh prefix",
+					"Document path, distinct from every input except the primary input when overwrite_original is allowed and true. Required for view=image: output directory (existing or ending in /; uses source stem) or PNG prefix (optional .png suffix). Returns paths to prefix-N.png (physical PDF page N), not inline images. Replaces matching numbered PNGs even outside the selected range; unnumbered files are not cleaned up. Use a fresh prefix; no affected file may alias the source",
 				minLength: 1,
 			}),
 		),
@@ -532,14 +532,14 @@ export const fillerSchema = Type.Object(
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
-					"First 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not exceed last_page. Defaults to 1; maximum 100000",
+					"First 1-based inclusive PDF page for read/search or DOCX/PPTX/XLSX image read (in the converted PDF, not a PPTX slide index); must not exceed last_page. Defaults to 1; maximum 100000",
 				minimum: 1,
 			}),
 		),
 		last_page: Type.Optional(
 			Type.Integer({
 				description:
-					"Last 1-based inclusive page for PDF read/search or DOCX/PPTX/XLSX image read; must not precede first_page. Defaults to all remaining pages; maximum 100000. Image reads fail above 20 selected pages or 64 MiB total PNG output",
+					"Last 1-based inclusive PDF page for read/search or DOCX/PPTX/XLSX image read (in the converted PDF); must not precede first_page. Defaults to all remaining pages; maximum 100000. Image reads fail above 20 selected pages or 64 MiB total PNG output",
 				minimum: 1,
 			}),
 		),
@@ -839,20 +839,6 @@ function jsonResult(result: object): FillerResult {
 	return { text: JSON.stringify(result, null, 2), details: result as Record<string, unknown> };
 }
 
-async function withFileMutationQueue<T>(output: string, mutate: () => Promise<T>): Promise<T> {
-	let started = false;
-	try {
-		return await queueFileMutation(output, () => {
-			started = true;
-			return mutate();
-		});
-	} catch (error) {
-		// Pi's queue can fail resolving the key before it calls the operation.
-		if (!started) throw new Error("Could not resolve output path for file mutation");
-		throw error;
-	}
-}
-
 export async function executeFiller(
 	request: FillerInput,
 	cwd: string,
@@ -936,12 +922,9 @@ export async function executeFiller(
 				if (converted.code !== 0) throw commandError(converted, "libreoffice");
 				pdf = join(temporary, `${basename(path, extname(path))}.pdf`);
 			}
-			const files = await withFileMutationQueue(output, () =>
-				renderPdfPages(pdf, destination, range, { signal }),
-			);
-			const unit = input.format === "pptx" ? "slide" : "page";
+			const files = await renderPdfPages(pdf, destination, range, { signal, source: path });
 			return {
-				text: `Rendered ${files.length} ${unit} image${files.length === 1 ? "" : "s"}:\n${files.join("\n")}`,
+				text: `Rendered ${files.length} PDF page image${files.length === 1 ? "" : "s"}:\n${files.join("\n")}`,
 				details: { files },
 			};
 		} finally {
@@ -1202,7 +1185,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"For final PDF export use format pdf, action export, path (DOCX/PPTX/XLSX), distinct output (.pdf), and no view. DOCX prefers WordCraft in strict mode: when WordCraft is used, ask if the required wordcraft_review choice is unclear, clean (no printed review markup) or markup (requests printed comments and revisions). XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice. Select export_backend explicitly only when intended: wordcraft for DOCX, gridcraft for XLSX, libreoffice for all (no wordcraft_review). LibreOffice fallback is only for a missing CLI on POSIX with no explicit backend or review request. Do not silently retry failed exports with another renderer.",
 			"PDF export reports the actual backend/version, pageCount, output and warnings, not document contents or XLSX diagnostics. Page count does not guarantee content coverage or Microsoft Office fidelity. LibreOffice may print hidden content; XLSX renderers may recalculate formulas. Do not read private workbook or PDF contents into model context just to export. Review the PDF locally before sharing, including pagination, overflow and review visibility. Clean is not sanitization. Cleanup failure means private temporary files may remain.",
 			"Existing distinct outputs are replaced on success. Set overwrite_original: true only when the operator or agent intends to replace the source file itself (DOCX patch, PPTX patch, XLSX patch, XLSX write, XLSX recalculation); a dry run never writes. Output must not alias any input, including references and CSV, except the primary input with overwrite_original: true. For in-place writes, use the primary input path.",
-			"For image output (view=image), use a directory (existing or ending in /) or PNG prefix. Success replaces all matching prefix images, even outside the selected range; use a fresh prefix to retain earlier images. DOCX, PPTX, and XLSX convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page are 1-based inclusive, default to the whole PDF, and may select at most 20 existing pages per call. The original or temporary PDF must fit 32 MiB; PNGs must fit 64 MiB total. LiteParse screenshots use the CropBox at 96 DPI; form appearances may be missing and PDF actions are not run. Use a separate viewer if you need the MediaBox, form fidelity, or higher resolution.",
+			"For image output (view=image), use a directory (existing or ending in /; uses source stem) or PNG prefix (optional .png suffix). Success replaces matching numbered PNGs, even outside the selected range, but leaves unnumbered files alone. Use a fresh prefix to retain earlier images; no affected file may alias the source. DOCX, PPTX, and XLSX convert through LibreOffice; XLSX images render workbook print pages and do not accept sheet. first_page and last_page select 1-based inclusive PDF pages, not original PPTX slide indices. They default to the whole PDF and may select at most 20 existing pages per call. The original or temporary PDF must fit 32 MiB; PNGs must fit 64 MiB total. LiteParse screenshots use the CropBox at 96 DPI; form appearances may be missing and PDF actions are not run. Use a separate viewer if you need the MediaBox, form fidelity, or higher resolution.",
 			"For DOCX/PPTX writes, path is Markdown and output is the new document; reference_docx/reference_pptx is optional. Text conversion uses pandoc (or Weavon on PATH as pandoc): DOCX uses Pandoc Markdown (smart typography disabled), including native review spans; PPTX uses GFM Markdown. DOCX generation is not a lossless round trip of an existing Word layout. For XLSX writes, path is the template and source_csv, sheet, A1-style start_cell, and output are required; column_map optionally maps selected CSV ordinals or exact headers to unique absolute XLSX columns. Positive decimal keys without leading zeros are ordinals, not headers; header mapping requires has_header=true and unique CSV headers. Sheet names are case-sensitive for writes and formatting patches, case-insensitive for formula patches.",
 			"When an XLSX write or patch can perform the requested deterministic transformation without inspecting CSV or cell contents, do not read those contents into model context merely to carry out the transformation. Processing stays local and results do not return cell or CSV contents.",
 			"For filler patches, provide a new output path plus DOCX patches or docx_layout, PPTX pptx_patches, or XLSX sheet, A1-style range, and xlsx_patches. PPTX text replacements target slide text paragraphs and may name a 1-based slide. dry_run: true still requires output but does not create or replace it.",

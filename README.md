@@ -73,7 +73,7 @@ combination and supply only its relevant fields:
 | DOCX | `patch` | omitted | `output` and exactly one of `patches`, `docx_layout`, `tracked_replace`; optional `dry_run` except with `tracked_replace` |
 | DOCX | `compose` | omitted | shell `path`, distinct `output`, `docx_compose`; optional `dry_run` |
 | PPTX | `read` | `text` or `formatting` | none |
-| PPTX | `read` | `image` | `output`; optional `first_page`, `last_page` |
+| PPTX | `read` | `image` | `output`; optional `first_page`, `last_page` select converted PDF pages, not slide indices |
 | PPTX | `search` | `text` or omitted | `query`; optional `ignore_case` |
 | PPTX | `write` | omitted | Markdown `path`, `output`; optional `reference_pptx` |
 | PPTX | `patch` | omitted | `output`, `pptx_patches`; optional `dry_run` |
@@ -99,12 +99,13 @@ alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
 patches and XLSX writes can replace their primary input with
 `overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot. For
 image reads, `output` is a directory (existing or ending in `/`) or a
-PNG prefix. Results list files named `prefix-N.png` (physical page or
-slide N, without zero-padding), not inline images. In a directory the
-source stem becomes the prefix; a suffix `.png` on an explicit prefix is
-optional. Success replaces matching prefix images, including those
-outside the selected range. Use a fresh prefix to retain earlier
-renders.
+PNG prefix. Results list files named `prefix-N.png` (physical PDF page
+N, without zero-padding), not inline images. In a directory the source
+stem becomes the prefix; a suffix `.png` on an explicit prefix is
+optional. Success replaces matching numbered PNGs, including old padded
+names and pages outside the selected range. Unnumbered files are not
+cleaned up. An affected file must not alias the source, including via
+symlink or hard link. Use a fresh prefix to retain earlier renders.
 
 `first_page` and `last_page` select 1-based inclusive pages. Both must
 be positive, and `first_page` cannot exceed `last_page`. Use
@@ -704,7 +705,9 @@ data validation, conditional formatting, or external data.
 
 Slide dimensions use EMUs (English Metric Units); 914,400 EMUs equal one
 inch. PPTX image reads convert slides through LibreOffice to PDF and
-render numbered PNG files; `first_page` and `last_page` select slides.
+render numbered PNG files. `first_page` and `last_page` select pages of
+the converted PDF, which can differ from original slide indices when
+LibreOffice omits hidden slides.
 
 ## Output and mutation behavior
 
