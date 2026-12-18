@@ -5,8 +5,7 @@ stages:
   - pages
   - release
 
-# Test tooling: LibreOffice, Poppler (pdftocairo for rendering and
-# pdftotext for Office test checks), and docxquisite.
+# Test tooling: LibreOffice, pdftotext for Office checks, and docxquisite.
 .verify-tools:
   before_script:
     - apt-get update
@@ -14,7 +13,6 @@ stages:
     - npm install
     - node scripts/install-latest-pandoc.mjs
     - pandoc --version
-    - pdftocairo -v
     - pdftotext -v
     - libreoffice --version
     - python3 -m venv /opt/docxquisite
