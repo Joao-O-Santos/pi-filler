@@ -9,7 +9,7 @@ stages:
 .verify-tools:
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends git libreoffice-calc libreoffice-writer python3-venv tesseract-ocr-eng
+    - apt-get install -y --no-install-recommends git libreoffice-calc libreoffice-writer libreoffice-impress python3-venv tesseract-ocr-eng
     - npm install
     - node scripts/install-latest-pandoc.mjs
     - pandoc --version
