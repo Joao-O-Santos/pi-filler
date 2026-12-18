@@ -30,8 +30,9 @@ formula patches, and formula-cache recalculation.
 For a case-insensitive `.pdf` path, omitted `action` selects search when
 `query` is present, otherwise read; omitted `format` is inferred only
 for PDF read/search. PDF read defaults to text, including explicit
-reads. Other formats and mutations require explicit selectors. Existing
-operation validation still rejects irrelevant fields.
+reads. Office reads require an explicit view; other formats and
+mutations require explicit selectors. Existing operation validation
+still rejects irrelevant fields.
 
 Schema construction and static input inference both use TypeBox. Enums
 remain flat string enums for provider compatibility.
@@ -172,9 +173,9 @@ Highlight stores `/Contents` (comment), `/T` (author), and a
 multiply-blended appearance stream. Signature fields block patching.
 Mutation uses `@cantoo/pdf-lib` (MIT, a maintained fork of pdf-lib) with
 metadata updates disabled, validates every item before writing, and
-publishes one atomic output. Dry runs validate without writing. Patch
-results include counts, affected pages, and ids for new comments, never
-comment or highlighted text.
+publishes one atomic output. Dry runs do not publish and return no new
+IDs; temporary files may be used. Patch results include counts, affected
+pages, and ids for new comments, never comment or highlighted text.
 
 `view: comments` lists non-popup, non-widget annotations with textual
 `/Contents` or rich-text `/RC`, including replies through `/IRT`. It
@@ -331,11 +332,12 @@ metadata.
 
 ## PPTX text conversion
 
-Pandoc converts PPTX to GFM Markdown for reads and searches. GFM
-Markdown converts to PPTX for writes; an optional reference PPTX
-supplies the presentation template. PPTX extraction is semantic and
-lossy rather than a round-trip representation of slide layout,
-animation, themes, or every object.
+Pandoc converts PPTX to GFM Markdown for reads and searches. Office
+search matches literal text line-by-line on converted Markdown; total
+matching-line counts are in details. GFM Markdown converts to PPTX for
+writes; an optional reference PPTX supplies the presentation template.
+PPTX extraction is semantic and lossy rather than a round-trip
+representation of slide layout, animation, themes, or every object.
 
 PPTX PDF export uses LibreOffice; PDF page numbers can differ from slide
 indices if hidden slides are omitted. Pandoc/Weavon semantic conversion
@@ -427,12 +429,13 @@ the corresponding twip property. Text runs and paragraph marks receive
 font/size edits, never math or text boxes. Header/footer parts can be
 selected explicitly. Row cloning preserves cell layout and gridSpan,
 uses original coordinates, removes paragraph identities, and requires a
-keep/clear-text policy. Unsafe merges, fields, references, drawings,
-unique identities and nested tables are refused. Optional labels replace
-only the first cell's text; other cells retain formatting under the
-selected content policy. DrawingML picture extents are bounded by both
-dimensions without upscaling; VML is preserved, not resized. Paragraph
-rules precede cloning.
+keep/clear-text policy. Vertical or legacy horizontal merges anywhere in
+the table, fields, references, drawings, unique identities and nested
+tables are refused. Optional labels require text in the first cell and
+replace only that text; other cells retain formatting under the selected
+content policy. DrawingML picture extents are bounded by both dimensions
+without upscaling; VML is preserved, not resized. Paragraph rules
+precede cloning.
 
 `docx-compose.ts` retains shell elements before an exact unique
 paragraph anchor and the final section, replacing the entire suffix with

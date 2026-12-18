@@ -67,14 +67,39 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		String(props.output.description),
 		/Must not alias any input \(including references, CSV and donor\).*PDF export writes a persistent, potentially sensitive \.pdf file/,
 	);
-	assert.match(String(props.view.description), /full unpaginated list.*sensitive/);
+	assert.match(
+		String(props.view.description),
+		/Office reads require an explicit view.*full unpaginated list.*sensitive/,
+	);
+	assert.match(
+		String(props.path.description),
+		/\.docx, \.pptx or \.xlsx suffix \(case-insensitive\)/,
+	);
+	assert.match(
+		String(props.dry_run.description),
+		/without publishing output; temporary files may be used.*PDF dry runs return no new IDs/,
+	);
+	assert.match(
+		String(props.value_mode.description),
+		/intersecting formulas or merged ranges are rejected/,
+	);
+	assert.match(
+		String(props.xlsx_formula.description),
+		/Replaces any target value\/formula and clears its cache/,
+	);
 	assert.match(
 		String(props.wordcraft_review.description),
 		/Required with WordCraft; omit with LibreOffice.*clean omits.*markup requests/,
 	);
 	const layout = JSON.stringify(props.docx_layout);
 	assert.match(layout, /240ths of a line/);
-	assert.match(layout, /vertical\/legacy merges.*reference-bearing rows rejected/);
+	assert.match(
+		layout,
+		/vertical\/legacy merges anywhere in the table.*reference-bearing rows rejected/,
+	);
+	assert.match(layout, /requires paragraphs, cloneRows or imageBounds/);
+	assert.match(layout, /at least one formatting property besides from\/to/);
+	assert.match(layout, /first cell must contain text/);
 	assert.match(layout, /Resizes DrawingML pictures, not VML/);
 	for (const requirement of [
 		/verify any independent Chromium screenshot tool is available and the intended page fully loaded/,
@@ -85,6 +110,8 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		/may print hidden content.*recalculate/,
 		/docx_compose.*output distinct from both inputs.*not sanitization/,
 		/docx_layout.*view=structure.*nextOffset.*not effective styles/,
+		/matching-line counts in details/,
+		/Office search matches literal text line-by-line on converted Markdown/,
 	]) {
 		assert.match(guidelines.join("\n"), requirement);
 	}

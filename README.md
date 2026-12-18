@@ -164,12 +164,12 @@ inputs.
   JavaScript regular expression by default (not pdfgrep syntax); use
   `literal: true` for literal text and `ignore_case: true` to ignore
   case. Queries are limited to 8,192 UTF-16 code units. Results include
-  `page N:` excerpts and a count of all matching lines, even when
-  excerpts are truncated (2,000 lines or 50 KiB). The local cancellable
-  child takes the path and query over stdin, not command arguments. It
-  limits input PDFs to 32 MiB and the whole search to 30 seconds; limit
-  failures return no partial results. Select fewer pages or simplify the
-  regex if a search times out.
+  `page N:` excerpts and the total matching-line count in details, even
+  when excerpts are truncated (2,000 lines or 50 KiB). The local
+  cancellable child takes the path and query over stdin, not command
+  arguments. It limits input PDFs to 32 MiB and the whole search to 30
+  seconds; limit failures return no partial results. Select fewer pages
+  or simplify the regex if a search times out.
 - OCR defaults to off. For a scan, use `ocr: true` on PDF text read or
   search, preferably with a narrow page range. LiteParse's built-in
   Tesseract recognizes English only; it may miss or misread text. It
@@ -386,12 +386,12 @@ line/column breaks. The audit reports explicit `pageBreaks` counts.
 `cloneRows: [{table, row, count, content, labels?}]` inserts copies
 after a 1-based original row in a 1-based outer table. `count` is
 1--100; `content` must be `keep` or `clear_text`. Optional `labels` has
-one first-cell replacement per new row. Widths, heights, borders,
-shading, and `gridSpan` merges survive. Vertical/legacy horizontal
-merges, nested tables, fields, drawings, references and
-unique-ID-bearing rows are conservatively refused. Paragraph identity
-attributes are removed from new rows. `clear_text` clears text, not cell
-formatting.
+one first-cell replacement per new row and requires text in the first
+cell. Widths, heights, borders, shading, and `gridSpan` merges survive.
+Vertical/legacy horizontal merges anywhere in the table, nested tables,
+fields, drawings, references and unique-ID-bearing rows are
+conservatively refused. Paragraph identity attributes are removed from
+new rows. `clear_text` clears text, not cell formatting.
 
 `imageBounds` requires both width and height in cm. DrawingML image
 extents shrink proportionally without upscaling; VML is preserved but
@@ -652,9 +652,10 @@ exists. Requires `libreoffice` on PATH.
 Formula edits discard a conventional `xl/calcChain.xml` calculation
 order cache and its workbook relationship and content-type override.
 `changedParts` includes the removed part and edited metadata. This also
-happens during validation for a dry run, without writing any files.
-Nonstandard, orphaned, or ambiguously linked chains are rejected. Chain
-removal does not calculate formulas or clear dependent cell caches.
+happens in memory during validation for a dry run; other operations may
+use temporary files. Nonstandard, orphaned, or ambiguously linked chains
+are rejected. Chain removal does not calculate formulas or clear
+dependent cell caches.
 
 Formula editing rejects signed packages, shared, array, and data-table
 formulas, unsupported extension or formula metadata, ambiguous sheet,

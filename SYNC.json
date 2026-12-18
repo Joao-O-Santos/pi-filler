@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T18:14:53Z",
+  "confirmedAt": "2026-12-18T18:20:55Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,7 +15,7 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:eca2eea42e492d04bc1ec150285b6d5f76f7d89261053e11f17496667536bd8f",
+      "fingerprint": "sha256:739af951a7b85860898ee4d26fd21fe13043a69efba10bbd3826b0b2a37d3839",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
@@ -23,12 +23,12 @@
       ],
       "acknowledgement": {
         "at": "2026-12-18T18:14:53Z",
-        "reason": "Aligned the operation notes with the concise schema and prompt, including dry-run and tracked replacement eligibility."
+        "reason": "Clarified Office search, explicit read views, PDF dry runs, and row cloning constraints."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:fa903a6f81a70a40cf6fc8e89ec8bf4e34e3aa69c35585e81ff59cd55986f673",
+      "fingerprint": "sha256:93b278d68c8b7d52e21028657200e19e2a56fda6c019a6929808fb741d1c32b3",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -37,7 +37,7 @@
       ],
       "acknowledgement": {
         "at": "2026-12-18T18:14:53Z",
-        "reason": "Clarified selector inference, search and mutation options, and the recalculation result boundary."
+        "reason": "Corrected search count, temporary-file, and row cloning descriptions."
       }
     },
     {

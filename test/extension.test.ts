@@ -154,7 +154,7 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.ocr?.description), /PDF text read\/search only.*English OCR.*eng\.traineddata/);
 	assert.match(String(properties.dry_run?.description), /output still required.*DOCX\/PDF\/PPTX\/XLSX patch.*except tracked_replace/);
 	assert.match(guidance, /physical page boundaries.*reread from the indicated page.*viewer if one page still truncates/);
-	assert.match(guidance, /total matching-line counts; narrow the query, or the PDF page range/);
+	assert.match(guidance, /total matching-line counts in details.*narrow the query, or the PDF page range/);
 	assert.match(guidance, /do not read private workbook, CSV or PDF contents into model context/i);
 	assert.equal(properties.track_changes?.default, "accept");
 	assert.match(guidance, /DOCX uses Pandoc Markdown.*PPTX uses GFM/);

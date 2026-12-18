@@ -96,7 +96,12 @@ export const docxLayoutSchema = Type.Object(
 					},
 					{ additionalProperties: false },
 				),
-				{ minItems: 1, maxItems: 1000 },
+				{
+					minItems: 1,
+					maxItems: 1000,
+					description:
+						"Each rule requires from and at least one formatting property besides from/to",
+				},
 			),
 		),
 		cloneRows: Type.Optional(
@@ -115,13 +120,14 @@ export const docxLayoutSchema = Type.Object(
 						content: Type.Enum(["keep", "clear_text"], {
 							type: "string",
 							description:
-								"Explicit content policy; vertical/legacy merges and reference-bearing rows rejected",
+								"Explicit content policy; vertical/legacy merges anywhere in the table and reference-bearing rows rejected; gridSpan preserved",
 						}),
 						labels: Type.Optional(
 							Type.Array(Type.String({ maxLength: 128 }), {
 								minItems: 1,
 								maxItems: 100,
-								description: "One first-cell label per new row; must match count",
+								description:
+									"One first-cell label per new row; must match count and first cell must contain text",
 							}),
 						),
 					},
@@ -151,7 +157,7 @@ export const docxLayoutSchema = Type.Object(
 	{
 		...object,
 		description:
-			"Indexed DOCX layout patch; rules run before row clones. Refuses revisions/content controls in the selected story, macros and signatures. Resizes DrawingML pictures, not VML.",
+			"Indexed DOCX layout patch; requires paragraphs, cloneRows or imageBounds. Rules run before row clones. Refuses revisions/content controls in the selected story, macros and signatures. Resizes DrawingML pictures, not VML.",
 	},
 );
 export type DocxLayout = Static<typeof docxLayoutSchema>;

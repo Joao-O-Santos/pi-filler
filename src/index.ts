@@ -285,12 +285,12 @@ export const fillerSchema = Type.Object(
 			Type.Enum(["text", "formatting", "structure", "review", "comments"], {
 				type: "string",
 				description:
-					"PDF read defaults to text; comments returns the full unpaginated list, including sensitive authors, text, and reply links.",
+					"Office reads require an explicit view: DOCX text/formatting/structure/review, PPTX text/formatting, XLSX structure. PDF read defaults to text; comments returns the full unpaginated list, including sensitive authors, text, and reply links.",
 			}),
 		),
 		path: Type.String({
 			description:
-				"Input document (shell for compose); Markdown for DOCX/PPTX write, workbook template for XLSX write, Office source for PDF export. Paths are absolute or relative to Pi's cwd; @ prefix allowed. PDF text read/search and new highlights require a regular PDF at most 32 MiB.",
+				"Input document (shell for compose); Markdown for DOCX/PPTX write, workbook template for XLSX write, Office source with .docx, .pptx or .xlsx suffix (case-insensitive) for PDF export. Paths are absolute or relative to Pi's cwd; @ prefix allowed. PDF text read/search and new highlights require a regular PDF at most 32 MiB.",
 			minLength: 1,
 		}),
 		output: Type.Optional(
@@ -424,7 +424,8 @@ export const fillerSchema = Type.Object(
 			Type.Enum(["text", "auto"], {
 				type: "string",
 				default: "text",
-				description: "Write CSV fields as text, or infer only empty, number, and boolean values",
+				description:
+					"Write CSV fields as text, or infer only empty, number, and boolean values; mapped cells intersecting formulas or merged ranges are rejected",
 			}),
 		),
 		column_map: Type.Optional(
@@ -466,7 +467,7 @@ export const fillerSchema = Type.Object(
 		xlsx_formula: Type.Optional({
 			...xlsxFormulaSchema,
 			description:
-				"Single XLSX formula target; use with sheet. Returns the normalized cell address.",
+				"Single XLSX formula target; use with sheet. Replaces any target value/formula and clears its cache, preserving style. Returns the normalized cell address.",
 		}),
 		xlsx_formulas: Type.Optional(
 			Type.Array(xlsxFormulaSchema, {
@@ -503,7 +504,7 @@ export const fillerSchema = Type.Object(
 			Type.Boolean({
 				default: false,
 				description:
-					"Validate without writing; output still required. Allowed for DOCX compose, DOCX/PDF/PPTX/XLSX patch and XLSX write, except tracked_replace. Omit for export.",
+					"Validate without publishing output; temporary files may be used; output still required. PDF dry runs return no new IDs. Allowed for DOCX compose, DOCX/PDF/PPTX/XLSX patch and XLSX write, except tracked_replace. Omit for export.",
 			}),
 		),
 		overwrite_original: Type.Optional(
@@ -1123,8 +1124,8 @@ export default function extension(pi: ExtensionAPI): void {
 		promptGuidelines: [
 			"Use filler with only the fields for the chosen operation. For PDF text, pass just path with a .pdf suffix (case-insensitive); add query for search. Other formats and mutations require format and action. Prefer a distinct output and use dry_run where supported to validate a planned edit.",
 			"Read views: DOCX text/formatting/structure/review; PPTX text/formatting; PDF text (default) or comments; XLSX structure only. Search: DOCX/PPTX/PDF with query and optional view=text. Omit view for write, patch, compose and export; all require output.",
-			"PDF text extraction is lossy, with physical page boundaries. If truncated, reread from the indicated page with a smaller range; use a viewer if one page still truncates. Searches return bounded excerpts and total matching-line counts; narrow the query, or the PDF page range. PDF search times out after 30 seconds without partial results; a page range cannot bypass the input size cap. For scans, use ocr=true on a narrow range; it does not add a text layer or enable highlights.",
-			"DOCX/PPTX text conversion uses pandoc (or Weavon as pandoc): DOCX uses Pandoc Markdown with smart typography disabled; PPTX uses GFM. Prefer native patches to Markdown round-trips for existing layout.",
+			"PDF text extraction is lossy, with physical page boundaries. If truncated, reread from the indicated page with a smaller range; use a viewer if one page still truncates. Searches return bounded excerpts and total matching-line counts in details (also in truncation notices); narrow the query, or the PDF page range. PDF search times out after 30 seconds without partial results; a page range cannot bypass the input size cap. For scans, use ocr=true on a narrow range; it does not add a text layer or enable highlights.",
+			"DOCX/PPTX text conversion uses pandoc (or Weavon as pandoc): DOCX uses Pandoc Markdown with smart typography disabled; PPTX uses GFM. Office search matches literal text line-by-line on converted Markdown. Prefer native patches to Markdown round-trips for existing layout.",
 			"Write: DOCX/PPTX take Markdown at path with optional reference_docx/reference_pptx. XLSX takes a template at path plus source_csv, sheet and start_cell. No PDF write; use export for Office-to-PDF.",
 			"Patch: DOCX takes exactly one of patches, docx_layout or tracked_replace; PPTX takes pptx_patches. XLSX takes exactly one mode: sheet + range + xlsx_patches; sheet + either xlsx_formula or xlsx_formulas; xlsx_formula_sheets without top-level sheet; or xlsx_recalculate=true. Do not mix modes.",
 			"For docx_layout, discover original story indexes with view=structure; sectionReferences maps headers/footers to story parts. Follow nextOffset for structure and review; both can return fewer records than requested. Structure shows explicit properties and docDefaults, not effective styles. Review exposes bounded comment and anchor text, with limited legacy reply/resolution metadata. Render to check pagination.",
@@ -1132,7 +1133,7 @@ export default function extension(pi: ExtensionAPI): void {
 			"Compose DOCX with path as the shell and docx_compose for the donor and anchors, using an output distinct from both inputs. Keeps the cover prefix and final section; old ancillary parts may remain. Inspect before sharing; composition is not sanitization.",
 			"PDF patch accepts pdf_comments (new native-text highlights) and/or pdf_comment_edits (replacement text) in one atomic output. Inspect approximate highlights locally. Read view=comments only when needed: it exposes the entire sensitive list. You can edit replies, not create them or delete comments.",
 			"XLSX processing returns structural metadata, not existing cell, CSV, comment or formula contents. Do not read private workbook, CSV or PDF contents into model context just to fill, patch or export. Supplied formulas are visible tool input.",
-			"Formula edits set explicit cells atomically, preserving styles; no fill-down, translation or evaluation. They request recalculation on open but other caches may be stale. Signed packages, shared/array/data-table formulas and ambiguous structures are refused. Review untrusted formulas before opening.",
+			"Formula edits overwrite target values/formulas and clear target caches atomically, preserving styles; no fill-down, translation or evaluation. They request recalculation on open but other caches may be stale. Signed packages, shared/array/data-table formulas and ambiguous structures are refused. Review untrusted formulas before opening.",
 			"Use format=pdf, action=export with an Office source and a distinct .pdf output. If WordCraft is needed, ask when the required wordcraft_review choice is unclear. Do not silently switch renderers after failure. Export reports the actual backend/version and pageCount, not document contents or renderer diagnostics; this does not prove coverage or fidelity.",
 			"For visuals, export Office files first and use a separate local PDF viewer; verify any independent Chromium screenshot tool is available and the intended page fully loaded. Page numbers can differ from Office pages/slides. Treat exports as sensitive: review pagination, overflow and markup locally before sharing. LibreOffice may print hidden content; XLSX renderers can recalculate. Clean is not sanitization. Cleanup warnings mean private temporary files may remain.",
 		],
