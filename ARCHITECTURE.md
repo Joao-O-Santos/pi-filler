@@ -98,6 +98,15 @@ success, failure, or cancellation.
 
 ## PDF
 
+An independent internal LiteParse adapter extracts selected physical PDF
+pages as text and Markdown, including empty pages, with OCR disabled. It
+is not connected to the tool routes. A Node subprocess reads regular
+PDFs up to 32 MiB and accepts at most 100 pages per request; its output
+is capped at 10 MiB and execution at 30 seconds. Errors suppress source
+paths and parser diagnostics. Cancellation terminates the direct child.
+Extraction is lossy and is not a sandbox or a guarantee of content
+coverage.
+
 PDF text reading uses `pdftotext -layout`. Search uses `pdfgrep` so
 matches remain page-aware and may be restricted to a page range. Literal
 search uses pdfgrep's fixed-string mode. Malformed search output is

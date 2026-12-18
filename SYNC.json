@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T12:58:03Z",
+  "confirmedAt": "2026-12-18T13:05:52Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,15 +15,15 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:1e0c4efb570705ab9e3fe0849d91b9e5b99a110feb0ee6dafa28344e6c6df3a7",
+      "fingerprint": "sha256:f1206e85ca0b6eb482638276428a41d7ecb8f1997a1ae6964349012eea1a2ac5",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T12:58:03Z",
-        "reason": "Documented implemented PDF default read and search routing and its verification."
+        "at": "2026-12-18T13:05:52Z",
+        "reason": "Documented the internal LiteParse adapter without changing tool routes."
       }
     },
     {
