@@ -147,6 +147,7 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(registered?.description ?? "", /^Work directly with local DOCX, PDF, PPTX, and XLSX files/);
 	assert.match(registered?.promptSnippet ?? "", /^Work directly with local DOCX, PDF, PPTX, and XLSX files/);
 	assert.ok(registered?.promptGuidelines?.every((guideline) => guideline.trim().length > 0));
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /ordinary PDF text read.*add query for search/.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX search is unsupported/.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /DOCX, PPTX, or PDF/.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /PPTX text replacements/.test(guideline)));
@@ -194,7 +195,7 @@ test("extension registers one self-describing filler tool", () => {
 
 test("schema enums stay provider-compatible and optional fields stay optional", () => {
 	const schema = JSON.parse(JSON.stringify(fillerSchema));
-	assert.deepEqual(schema.required, ["format", "action", "path"]);
+	assert.deepEqual(schema.required, ["path"]);
 	const properties = schema.properties;
 	const enums = [
 		properties.format, properties.action, properties.view,
@@ -274,6 +275,46 @@ test("runs deterministic PDF commands", async () => {
 	assert.deepEqual(images, [join(directory, "render-2.png"), join(directory, "render-10.png")]);
 	assert.equal(await statSafe(stale), false);
 	assert.match(await readFile(env.PDFTOCAIRO_LOG ?? "", "utf8"), /-png/);
+});
+
+test("defaults PDF reads and searches without changing explicit routing", async (t) => {
+	const { directory, env } = await fakeCommands();
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const keys = ["PATH", "PDFTOTEXT_LOG", "PDFGREP_LOG"];
+	const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+	try {
+		for (const key of keys) process.env[key] = env[key];
+		for (const request of [
+			{ path: "@fixture.PDF", first_page: 2, last_page: 2 },
+			{ path: "fixture.PDF", action: "read" as const },
+			{ path: "fixture.PDF", format: "pdf" as const },
+			{ path: "fixture.bin", format: "pdf" as const, action: "read" as const },
+			{ path: "fixture.pdf", format: "pdf" as const, action: "read" as const, view: "text" as const },
+		]) assert.equal((await executeFiller(request, directory)).text, "first page\nsecond page\n");
+		const search = await executeFiller({ path: "fixture.PDF", query: "Needle", literal: true, ignore_case: true, first_page: 2, last_page: 3 }, directory);
+		assert.equal(search.text, "page 2: Needle found");
+		assert.equal(search.details.matchCount, 1);
+		assert.match(await readFile(env.PDFGREP_LOG ?? "", "utf8"), /--ignore-case/);
+		assert.equal((await executeFiller({ format: "pdf", action: "search", path: "fixture.pdf", query: "Needle" }, directory)).text, search.text);
+		for (const request of [
+			{ path: "fixture.docx" },
+			{ path: "fixture.docx", action: "read" as const },
+			{ path: "fixture.pdf", action: "patch" as const, output: "out.pdf" },
+			{ path: "fixture.pdf", action: "export" as const, output: "out.pdf" },
+			{ path: "fixture.pdf", action: "write" as const, output: "out.pdf" },
+			{ path: "fixture.pdf", format: "docx" as const },
+		]) await assert.rejects(executeFiller(request, directory), /format and action are required/);
+		await assert.rejects(executeFiller({ path: "fixture.pdf", query: "" }, directory), /search requires query/);
+		await assert.rejects(executeFiller({ path: "fixture.pdf", literal: true }, directory), /does not accept literal/);
+		await assert.rejects(executeFiller({ path: "fixture.pdf", action: "read", query: "Needle" }, directory), /does not accept query/);
+		await assert.rejects(executeFiller({ path: "fixture.pdf", query: "Needle", view: "image" }, directory), /search requires/);
+		await assert.rejects(executeFiller({ path: "fixture.pdf", first_page: 3, last_page: 2 }, directory), /first_page cannot/);
+	} finally {
+		for (const [key, value] of Object.entries(previous)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+	}
 });
 
 test("reads and searches DOCX through full Pandoc output", async () => {
@@ -476,7 +517,7 @@ test("rejects invalid packages and unsupported combinations", async () => {
 		/PDF write operations are not supported/,
 	);
 	await assert.rejects(
-		() => executeFiller({ format: "pdf", action: "read", path: pdf }, directory),
+		() => executeFiller({ format: "pdf", action: "read", path: pdf, view: "formatting" }, directory),
 		/PDF read requires view=text, view=image, or view=comments/,
 	);
 });

@@ -275,15 +275,20 @@ const pdfCommentSchema = Type.Object(
 
 export const fillerSchema = Type.Object(
 	{
-		format: Type.Enum(["docx", "pdf", "pptx", "xlsx"], {
-			type: "string",
-			description: "Document or target format; selects supported operations and path roles",
-		}),
-		action: Type.Enum(["read", "search", "write", "patch", "compose", "export"], {
-			type: "string",
-			description:
-				"Operation; compose is DOCX shell/body insertion, export is Office-to-PDF with format=pdf; other combinations depend on format/view",
-		}),
+		format: Type.Optional(
+			Type.Enum(["docx", "pdf", "pptx", "xlsx"], {
+				type: "string",
+				description:
+					"Document or target format; for PDF read/search inferred from a .pdf path (case-insensitive)",
+			}),
+		),
+		action: Type.Optional(
+			Type.Enum(["read", "search", "write", "patch", "compose", "export"], {
+				type: "string",
+				description:
+					"Operation; for a .pdf path defaults to search if query is present, otherwise read. Compose is DOCX shell/body insertion; export is Office-to-PDF with format=pdf",
+			}),
+		),
 		view: Type.Optional(
 			Type.Enum(["text", "formatting", "image", "structure", "review", "comments"], {
 				type: "string",
@@ -536,6 +541,10 @@ export const fillerSchema = Type.Object(
 );
 
 export type FillerInput = Static<typeof fillerSchema>;
+type NormalizedInput = FillerInput & {
+	format: NonNullable<FillerInput["format"]>;
+	action: NonNullable<FillerInput["action"]>;
+};
 
 type ControlField = Exclude<keyof FillerInput, "format" | "action" | "view" | "path">;
 
@@ -586,7 +595,7 @@ export function normalizePath(path: string, cwd: string): string {
 	return resolve(cwd, withoutAt);
 }
 
-function validatePageRange(input: FillerInput): void {
+function validatePageRange(input: NormalizedInput): void {
 	if (input.first_page !== undefined && input.first_page < 1) {
 		throw new Error("first_page must be at least 1");
 	}
@@ -602,7 +611,7 @@ function validatePageRange(input: FillerInput): void {
 	}
 }
 
-function assertParameters(input: FillerInput, allowed: readonly ControlField[]): void {
+function assertParameters(input: NormalizedInput, allowed: readonly ControlField[]): void {
 	for (const field of controlFields) {
 		if (input[field] !== undefined && !allowed.includes(field)) {
 			throw new Error(`${input.format.toUpperCase()} ${input.action} does not accept ${field}`);
@@ -610,7 +619,7 @@ function assertParameters(input: FillerInput, allowed: readonly ControlField[]):
 	}
 }
 
-function isOfficeImageRead({ action, view, format }: FillerInput): boolean {
+function isOfficeImageRead({ action, view, format }: NormalizedInput): boolean {
 	return (
 		action === "read" &&
 		view === "image" &&
@@ -618,7 +627,7 @@ function isOfficeImageRead({ action, view, format }: FillerInput): boolean {
 	);
 }
 
-function assertSupported(input: FillerInput): void {
+function assertSupported(input: NormalizedInput): void {
 	if (!input.path) throw new Error("path must not be empty");
 	if (input.action === "export") {
 		if (input.format !== "pdf" || input.view !== undefined || !input.output)
@@ -837,10 +846,31 @@ async function withFileMutationQueue<T>(output: string, mutate: () => Promise<T>
 }
 
 export async function executeFiller(
-	input: FillerInput,
+	request: FillerInput,
 	cwd: string,
 	signal?: AbortSignal,
 ): Promise<FillerResult> {
+	const pdfPath =
+		typeof request.path === "string" && extname(request.path).toLowerCase() === ".pdf";
+	const action =
+		request.action ??
+		(pdfPath && (request.format === undefined || request.format === "pdf")
+			? request.query !== undefined
+				? "search"
+				: "read"
+			: undefined);
+	const format =
+		request.format ?? (pdfPath && (action === "read" || action === "search") ? "pdf" : undefined);
+	if (!format || !action)
+		throw new Error(
+			"format and action are required except for PDF reads and searches on .pdf paths",
+		);
+	const input: NormalizedInput = {
+		...request,
+		format,
+		action,
+		view: request.view ?? (format === "pdf" && action === "read" ? "text" : undefined),
+	};
 	assertSupported(input);
 	validatePageRange(input);
 	const path = normalizePath(input.path, cwd);
@@ -1141,6 +1171,7 @@ export default function extension(pi: ExtensionAPI): void {
 		promptSnippet:
 			"Work directly with local DOCX, PDF, PPTX, and XLSX files using supported format/action/view combinations.",
 		promptGuidelines: [
+			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action.",
 			"Use filler when a supported deterministic local DOCX, PDF, PPTX, or XLSX operation satisfies the task; choose a supported format/action/view combination and provide only that operation's fields.",
 			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, review, or image; PPTX text, formatting, or image; PDF text, comments, or image; or XLSX structure or image. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
 			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported.",

@@ -6,9 +6,12 @@ type Equal<A, B> =
 type Assert<T extends true> = T;
 
 export type SchemaTypeChecks = [
-	Assert<Equal<FillerInput["format"], "docx" | "pdf" | "pptx" | "xlsx">>,
+	Assert<Equal<FillerInput["format"], "docx" | "pdf" | "pptx" | "xlsx" | undefined>>,
 	Assert<
-		Equal<FillerInput["action"], "read" | "search" | "write" | "patch" | "compose" | "export">
+		Equal<
+			FillerInput["action"],
+			"read" | "search" | "write" | "patch" | "compose" | "export" | undefined
+		>
 	>,
 	Assert<
 		Equal<

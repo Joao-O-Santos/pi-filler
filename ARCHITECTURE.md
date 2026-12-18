@@ -7,8 +7,8 @@ spreadsheet-specific mutations narrow and inspectable.
 
 ## Model-facing API
 
-The extension exposes one `filler` tool with explicit `format`,
-`action`, and operation-dependent `view` fields:
+The extension exposes one `filler` tool with `format`, `action`, and
+operation-dependent `view` fields:
 
 ``` text
 format: docx | pdf | pptx | xlsx
@@ -26,6 +26,12 @@ DOCX/PPTX/XLSX source. DOCX prefers WordCraft with an explicit review
 mode; XLSX prefers GridCraft, and PPTX uses LibreOffice. XLSX supports
 content-free structure and image reads, CSV-to-template writes,
 formatting/layout patches, and restricted explicit formula patches.
+
+For a case-insensitive `.pdf` path, omitted `action` selects search when
+`query` is present, otherwise read; omitted `format` is inferred only
+for PDF read/search. PDF read defaults to text, including explicit
+reads. Other formats and mutations require explicit selectors. Existing
+operation validation still rejects irrelevant fields.
 
 Schema construction and static input inference both use TypeBox. Enums
 remain flat string enums for provider compatibility.

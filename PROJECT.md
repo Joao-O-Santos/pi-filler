@@ -52,7 +52,7 @@ mirror for verification and Pages.
 The current pre-1.0 source implements:
 
 - one `filler` tool with explicit DOCX/PDF/PPTX/XLSX operation
-  combinations;
+  combinations and default PDF text read/search on `.pdf` paths;
 - bounded, cancellable, finite-time external command execution;
 - isolated per-conversion LibreOffice profiles, cleaned on all exits;
 - PDF text, search, and selected-page rendering;
@@ -328,6 +328,11 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+PDF default routing passed `make verify` (292 tests passed, none
+skipped in each run) using a temporary local docxquisite launcher;
+`make site` passed. The routing regression uses synthetic command
+fixtures and retains the existing PDF extraction and search engines.
 
 Simplified PDF export passed `make verify` (258 passed, none skipped in
 either test run; 97.89% line and 98.02% function coverage). Local

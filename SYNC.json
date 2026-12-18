@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T12:43:19Z",
+  "confirmedAt": "2026-12-18T12:58:03Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:2da471328401d58eea15665fc13146b6bd80256a588057b18e3e7fe3b56441dc",
+      "fingerprint": "sha256:847fbb3d92e68956a7c393669c8e8187f5ec05aacad20629e03737f43075a368",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-11T20:41:26Z",
-        "reason": "Clarified the existing explicit source-replacement option for formula patches."
+        "at": "2026-12-18T12:58:03Z",
+        "reason": "Documented implemented PDF default read and search routing and its verification."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:5c329214d4649ce589461823fc2e90b9dd545b43e679ef2e8d809779d8b4a084",
+      "fingerprint": "sha256:1e0c4efb570705ab9e3fe0849d91b9e5b99a110feb0ee6dafa28344e6c6df3a7",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T12:43:19Z",
-        "reason": "Clarified implemented XLSX mapping and recalculation, image replacement, PDF comments, and WordCraft review contracts. make verify: 291 passed, none skipped; make site passed."
+        "at": "2026-12-18T12:58:03Z",
+        "reason": "Documented implemented PDF default read and search routing and its verification."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:ae4a24251bb39d789d1d7e57e81a71f5fe21f49a5272f11a975d33967b57bf0d",
+      "fingerprint": "sha256:d586a652e026f3625f65c685055edddaaf94b310db09b84fead7f6ad007a3a45",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T12:43:19Z",
-        "reason": "Clarified implemented XLSX mapping and recalculation, image replacement, PDF comments, and WordCraft review contracts. make verify: 291 passed, none skipped; make site passed."
+        "at": "2026-12-18T12:58:03Z",
+        "reason": "Documented implemented PDF default read and search routing and its verification."
       }
     },
     {

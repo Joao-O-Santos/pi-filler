@@ -50,6 +50,12 @@ action: read | search | write | patch | compose | export
 view: text | formatting | image | structure | review | comments
 ```
 
+For an ordinary PDF text read use `filler({ path: "paper.pdf" })`; add
+`query` to search. The `.pdf` extension is case-insensitive. PDF read
+defaults to text even with explicit `format` and `action`. Explicit
+selectors remain supported; other formats and mutations require both
+`format` and `action`. Irrelevant fields are rejected.
+
 `format` names the document or target format, not every input: DOCX and
 PPTX writes take Markdown at `path`, and XLSX writes take a workbook
 template at `path` plus CSV at `source_csv`. Choose a supported
@@ -71,7 +77,7 @@ combination and supply only its relevant fields:
 | PPTX | `search` | `text` or omitted | `query`; optional `ignore_case` |
 | PPTX | `write` | omitted | Markdown `path`, `output`; optional `reference_pptx` |
 | PPTX | `patch` | omitted | `output`, `pptx_patches`; optional `dry_run` |
-| PDF | `read` | `text` | optional `first_page`, `last_page` |
+| PDF | `read` | `text` or omitted | optional `first_page`, `last_page` |
 | PDF | `read` | `image` | `output`; optional `first_page`, `last_page` |
 | PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
 | PDF | `read` | `comments` | none |
