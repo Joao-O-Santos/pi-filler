@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T17:21:19Z",
+  "confirmedAt": "2026-12-18T17:47:38Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:e1da20ca2226b15b46ed1de59d3cfe47d1b095501f9b524071aea8d8f45ac4dd",
+      "fingerprint": "sha256:aa01c582df00333de84ee2f324ac485bab20675a86db46df943e78923074500f",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T17:21:19Z",
-        "reason": "Updated supported calls and explained explicit Office export and independent viewing."
+        "at": "2026-12-18T17:47:38Z",
+        "reason": "Documented the v0.8.0 image API migration and the GitLab tag pipeline release process."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:3600782ad09d8552c2f2601dff4e27b298130ccd0301286e1a5187cfacc9a67d",
+      "fingerprint": "sha256:130aa921ac0ff3cc9e67b389bd1c666bef4547f6c207ea18bdfc85909afe2124",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T17:21:19Z",
-        "reason": "Recorded the breaking removal of image views and how to migrate."
+        "at": "2026-12-18T17:47:38Z",
+        "reason": "Moved the complete unreleased scope into v0.8.0 and documented the new PDF text viewing and migration from image views."
       }
     }
   ]

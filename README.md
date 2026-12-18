@@ -215,12 +215,13 @@ inputs.
 
 ### Visual inspection
 
-`view=image` has been removed. Pi-filler does not take screenshots,
-return page images, or launch a browser. Use a separate local PDF
-viewer. An agent can use a separate Chromium web screenshot tool only if
-it independently verifies that the tool is available and the intended
-PDF page is fully loaded. Keep sensitive documents local and treat any
-screenshots as sensitive too.
+Version 0.8.0 removes `view=image`. For text, omit `view` on a PDF read;
+for visuals, use a separate local PDF viewer. Pi-filler does not take
+screenshots, return page images, or launch a browser. An agent can use a
+separate Chromium web screenshot tool only if it independently verifies
+that the tool is available and the intended PDF page is fully loaded.
+Keep sensitive documents local and treat any screenshots as sensitive
+too.
 
 For DOCX, PPTX, or XLSX, explicitly [export to PDF](#pdf-export) first
 with a distinct `.pdf` output, then open that PDF. The export persists
@@ -745,8 +746,14 @@ to documentation. Integration tests use LiteParse to check rendered
 PDFs.
 
 Dependencies and CI actions follow current upstream releases rather than
-being pinned. GitLab is canonical; GitHub may mirror the repository,
-verify it, and publish GitHub Pages.
+being pinned. GitLab is the sole release authority; GitHub may mirror
+the repository, verify it, and publish GitHub Pages. An authorized
+release uses an annotated `vX.Y.Z` tag matching `package.json`. The
+GitLab tag pipeline runs verification before publishing to npm with
+provenance. A pushed tag alone does not mean the package is published.
+See the
+[changelog](https://gitlab.com/Joao-O-Santos/pi-filler/-/blob/main/CHANGELOG.md)
+for release notes.
 
 ## License
 

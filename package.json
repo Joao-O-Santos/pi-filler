@@ -1,7 +1,7 @@
 {
 	"name": "pi-filler",
-	"version": "0.7.0",
-	"description": "Deterministic DOCX, PDF, and XLSX tooling for Pi",
+	"version": "0.8.0",
+	"description": "Deterministic DOCX, PDF, PPTX, and XLSX tooling for Pi",
 	"keywords": [
 		"pi-package",
 		"pi-extension",

@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+## 0.8.0 --- 2026-12-18
+
 ### Added
 
+- Page-aware PDF text reads with LiteParse. Reads preserve physical page
+  numbers and boundaries and default to all pages. A `.pdf` path alone
+  reads text; add `query` to search. Explicit selectors and page ranges
+  remain supported.
 - Opt-in English OCR for PDF text reads and searches using LiteParse
   Tesseract and existing local language data. OCR is off by default.
 - Strict WordCraft DOCX-to-PDF export with required clean/markup
@@ -31,6 +37,16 @@
 - Use ordinary temporary copies for Office PDF export and a targeted
   XLSX print-area check instead of ZIP repacking and print-plan
   validation. Preserve atomic publication and report cleanup failures.
+- Prefer native tracked replacement for supported near-final DOCX edits
+  rather than round-tripping through Markdown.
+
+### Fixed
+
+- Reject PDF comment outputs that alias the source. Keep Word and
+  spreadsheet output publication transactional and suppress local paths
+  and LibreOffice diagnostics on output-queue or recalculation errors.
+- Mark truncated DOCX and PPTX search excerpts while retaining total
+  match counts.
 
 ### Removed
 
