@@ -375,30 +375,18 @@ test("model-facing schema and prompt describe formula patch and limitations", ()
 	assert.equal(props.xlsx_formula_sheets.minItems, 1);
 	assert.equal(props.xlsx_formula_sheets.maxItems, 1000);
 	assert.match(JSON.stringify(props.xlsx_formula_sheets), /1000 total|1–1000 total/);
-	assert.match(JSON.stringify(props.xlsx_formula_sheets), /mutually exclusive/i);
+	assert.match(String(props.xlsx_formula_sheets.description), /unique case-normalized cells per sheet and unique resolved sheets/);
 	assert.equal(props.xlsx_formulas.minItems, 1);
 	assert.equal(props.xlsx_formulas.maxItems, 1000);
-	assert.match(JSON.stringify(props.xlsx_formulas), /mutually exclusive/i);
-	assert.match(JSON.stringify(props.xlsx_formulas), /never formulas or values/i);
-	for (const field of ["xlsx_formula", "xlsx_formulas", "xlsx_formula_sheets"]) {
-		assert.match(String(props[field].description), /output \(distinct unless overwrite_original is true\)/);
-	}
+	assert.match(String(props.xlsx_formulas.description), /Case-normalized cells must be unique/);
 	const description = JSON.stringify(props.xlsx_formula);
-	assert.match(description, /cell/i);
-	assert.match(description, /formula/i);
-	assert.match(description, /=/);
-	const prompt = `${tool?.description} ${tool?.promptSnippet} ${tool?.promptGuidelines?.join(' ')}`;
-	assert.match(prompt, /xlsx_formulas/);
-	assert.match(prompt, /xlsx_formula_sheets/);
-	assert.match(prompt, /calcChain\.xml calculation order caches are discarded/);
-	assert.match(prompt, /does not calculate dependent caches/);
-	assert.match(prompt, /multi-worksheet/);
-	assert.match(prompt, /duplicate case-normalized/);
-	const formulaGuidance = tool?.promptGuidelines?.find((line) => line.includes("xlsx_formula_sheets"));
-	assert.match(formulaGuidance ?? "", /output \(distinct unless overwrite_original is true\)/);
-	assert.match(prompt, /every target.*atomic/);
-	assert.match(prompt, /recalculat/i);
-	assert.match(prompt, /(?:not|no|without).*evaluat|(?:not|no|without).*calculat/i);
+	assert.match(description, /unmerged A1/);
+	assert.match(description, /starting with =.*no CR.*8192 UTF-16/);
+	const prompt = tool?.promptGuidelines?.join("\n") ?? "";
+	assert.match(prompt, /XLSX takes exactly one mode:.*sheet \+ either xlsx_formula or xlsx_formulas; xlsx_formula_sheets without top-level sheet; or xlsx_recalculate=true/);
+	assert.match(prompt, /not existing cell, CSV, comment or formula contents/);
+	assert.match(prompt, /Supplied formulas are visible tool input/);
+	assert.match(prompt, /no fill-down, translation or evaluation.*other caches may be stale/);
 });
 
 test("model-facing contract advertises the LibreOffice recalculation request", () => {
@@ -406,6 +394,8 @@ test("model-facing contract advertises the LibreOffice recalculation request", (
 	extension({ registerTool(definition: typeof tool) { tool = definition; } } as never);
 	const props = fillerSchema.properties as unknown as Record<string, Record<string, unknown>>;
 	assert.equal(props.xlsx_recalculate.type, "boolean");
-	assert.match(String(props.xlsx_recalculate.description), /LibreOffice/);
-	assert.match(String(tool?.description), /xlsx_recalculate/);
+	assert.match(String(props.xlsx_recalculate.description), /Updates only formula caches with LibreOffice results, not Excel's/);
+	assert.match(String(props.xlsx_recalculate.description), /Reports formula counts, written and warnings, not formula text or values/);
+	assert.match(String(props.xlsx_recalculate.description), /Zero formulas leave output untouched \(written=false\)/);
+	assert.match(String(tool?.description), /recalculate caches/);
 });

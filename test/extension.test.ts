@@ -126,22 +126,22 @@ test("extension registers one self-describing filler tool", () => {
 		},
 	} as never);
 	assert.equal(registered?.name, "filler");
-	assert.match(registered?.description ?? "", /^Work directly with local DOCX, PDF, PPTX, and XLSX files/);
-	assert.match(registered?.promptSnippet ?? "", /^Work directly with local DOCX, PDF, PPTX, and XLSX files/);
-	assert.ok(registered?.promptGuidelines?.every((guideline) => guideline.trim().length > 0));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /ordinary PDF text read.*add query for search/.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX search is unsupported/.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /DOCX, PPTX, or PDF/.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /PPTX text replacements/.test(guideline)));
+	assert.match(registered?.description ?? "", /export Office files to PDF/);
+	assert.match(registered?.promptSnippet ?? "", /local DOCX, PDF, PPTX, and XLSX/);
+	const guidance = registered?.promptGuidelines?.join("\n") ?? "";
+	assert.match(guidance, /\.pdf suffix \(case-insensitive\); add query for search/);
+	assert.match(guidance, /XLSX structure only\. Search: DOCX\/PPTX\/PDF with query/);
 	const properties = fillerSchema.properties as unknown as Record<
 		string,
 		Record<string, unknown>
 	>;
 	assert.match(String(properties.format?.description), /target format/);
-	assert.match(String(properties.path?.description), /Markdown source.*PPTX/);
+	assert.match(String(properties.path?.description), /Markdown for DOCX\/PPTX write/);
 	assert.match(String(properties.path?.description), /regular PDF at most 32 MiB/);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /30-second whole-search timeout.*smaller range cannot bypass the input size limit/.test(guideline)));
-	assert.match(String(properties.query?.description), /PPTX/);
+	assert.match(guidance, /times out after 30 seconds without partial results.*cannot bypass the input size cap/);
+	assert.match(String(properties.action?.description), /\.pdf path \(case-insensitive\).*search if query is present, otherwise read/);
+	assert.match(String(properties.ignore_case?.description), /DOCX, PDF or PPTX search/);
+	assert.match(String(properties.query?.description), /Literal text for DOCX\/PPTX/);
 	assert.match(String(properties.pptx_patches?.description), /targeted text/);
 	assert.match(String(properties.reference_pptx?.description), /Reference PPTX/);
 	assert.match(String(properties.start_cell?.description), /A1 notation/);
@@ -149,29 +149,15 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.column_map?.description), /ordinals.*headers/);
 	assert.match(String(properties.first_page?.description), /1-based inclusive/);
 	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /OCR off by default.*physical pages.*original pagination/.test(guideline)));
 	assert.equal(properties.ocr?.type, "boolean");
 	assert.equal(properties.ocr?.default, false);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /ocr: true only for PDF text read\/search.*English OCR is approximate.*eng\.traineddata/.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /reread from its indicated page.*single page truncates/.test(guideline)));
-	assert.match(String(properties.dry_run?.description), /output remains required/);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /PDF text or comments; or XLSX structure\./.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /column_map.*ordinals.*headers/.test(guideline)));
-	assert.ok(
-		registered?.promptGuidelines?.some((guideline) =>
-			/without inspecting CSV or cell contents.*do not read those contents into model context/.test(
-				guideline,
-			),
-		),
-	);
-	assert.ok(
-		registered?.promptGuidelines?.some((guideline) =>
-			/DOCX\/PPTX search may.*PDF text may be truncated/.test(guideline),
-		),
-	);
+	assert.match(String(properties.ocr?.description), /PDF text read\/search only.*English OCR.*eng\.traineddata/);
+	assert.match(String(properties.dry_run?.description), /output still required.*DOCX\/PDF\/PPTX\/XLSX patch.*except tracked_replace/);
+	assert.match(guidance, /physical page boundaries.*reread from the indicated page.*viewer if one page still truncates/);
+	assert.match(guidance, /total matching-line counts; narrow the query, or the PDF page range/);
+	assert.match(guidance, /do not read private workbook, CSV or PDF contents into model context/i);
 	assert.equal(properties.track_changes?.default, "accept");
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /track_changes defaults to accept/.test(guideline)));
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /DOCX uses Pandoc Markdown/.test(guideline)));
+	assert.match(guidance, /DOCX uses Pandoc Markdown.*PPTX uses GFM/);
 	assert.equal(properties.has_header?.default, true);
 	assert.equal(properties.value_mode?.default, "text");
 });

@@ -863,26 +863,32 @@ test("schema and prompt guidance describe PDF comment creation, edits, and listi
 	assert.equal(properties.pdf_comments?.maxItems, 100);
 	assert.match(properties.pdf_comments?.description ?? "", /approximate.*LiteParse.*no OCR/);
 	assert.equal(properties.pdf_comment_edits?.maxItems, 100);
-	assert.match(properties.pdf_comment_edits?.description ?? "", /other PDF applications/);
+	assert.match(
+		properties.pdf_comment_edits?.description ?? "",
+		/other applications.*Keeps author and geometry.*Stale or unknown ids/,
+	);
+	assert.match(
+		properties.view?.description ?? "",
+		/full unpaginated list.*sensitive authors, text/,
+	);
+	assert.match(
+		properties.output?.description ?? "",
+		/Must not alias any input.*Publishing replaces existing output/,
+	);
 	let guidelines: string[] = [];
 	extension({
 		registerTool(definition: { promptGuidelines?: string[] }) {
 			guidelines = definition.promptGuidelines ?? [];
 		},
 	} as never);
-	assert.ok(
-		guidelines.some((line) => /PDF comments.*pdf_comments.*approximate, not guaranteed/.test(line)),
+	const guidance = guidelines.join("\n");
+	assert.match(
+		guidance,
+		/PDF patch accepts pdf_comments.*and\/or pdf_comment_edits.*one atomic output/,
 	);
-	assert.ok(
-		guidelines.some(
-			(line) =>
-				/pdf_comment_edits/.test(line) &&
-				/view comments/.test(line) &&
-				/other PDF applications/.test(line),
-		),
-	);
-	assert.ok(guidelines.some((line) => /FreeText edits remove the cached appearance/.test(line)));
-	assert.ok(
-		guidelines.some((line) => /PDF comments.*existing output is replaced on success/.test(line)),
+	assert.match(guidance, /Inspect approximate highlights locally/);
+	assert.match(
+		guidance,
+		/Read view=comments only when needed: it exposes the entire sensitive list/,
 	);
 });

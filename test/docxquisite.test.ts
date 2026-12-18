@@ -197,7 +197,11 @@ test("existing distinct output is replaced and the source stays unchanged", asyn
 test("schema and prompt expose tracked replacement", () => {
 	const schema = JSON.parse(JSON.stringify(fillerSchema));
 	assert.ok(schema.properties.tracked_replace);
-	assert.match(schema.properties.tracked_replace.description, /docxquisite on PATH/);
+	assert.match(
+		schema.properties.tracked_replace.description,
+		/docxquisite on PATH.*distinct unless overwrite_original=true.*Omit dry_run even when false/,
+	);
+	assert.match(schema.properties.overwrite_original.description, /including tracked_replace/);
 	let registered: { promptSnippet?: string; promptGuidelines?: string[] } | undefined;
 	extension({
 		registerTool(tool: typeof registered) {
@@ -209,12 +213,9 @@ test("schema and prompt expose tracked replacement", () => {
 		/tracked_replace/,
 	);
 	const guidance = registered?.promptGuidelines?.join(" ") ?? "";
-	assert.match(guidance, /docxquisite on PATH/);
-	assert.match(
-		guidance,
-		/near-final DOCX files.*prefer tracked_replace over conversion round-trips/,
-	);
-	assert.match(guidance, /does not support untracked edits or guarantee Word fidelity/);
+	assert.match(guidance, /near-final DOCX.*prefer tracked_replace over conversion/);
+	assert.match(guidance, /one unique literal match in one main-document run/);
+	assert.match(guidance, /On a replacement failure, inspect any output before retrying/);
 });
 
 test("tracked replacement replaces an existing output and forwards overwrite_original only when requested", async (t) => {

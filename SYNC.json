@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T17:47:38Z",
+  "confirmedAt": "2026-12-18T18:14:53Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,20 +15,20 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:dab382a83861c80c83df0f2a9951883d18bcd82ff73f3d1ca136d2fe66844876",
+      "fingerprint": "sha256:eca2eea42e492d04bc1ec150285b6d5f76f7d89261053e11f17496667536bd8f",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T17:21:19Z",
-        "reason": "Documented the text-only LiteParse routes and the separate PDF viewer boundary."
+        "at": "2026-12-18T18:14:53Z",
+        "reason": "Aligned the operation notes with the concise schema and prompt, including dry-run and tracked replacement eligibility."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:aa01c582df00333de84ee2f324ac485bab20675a86db46df943e78923074500f",
+      "fingerprint": "sha256:fa903a6f81a70a40cf6fc8e89ec8bf4e34e3aa69c35585e81ff59cd55986f673",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T17:47:38Z",
-        "reason": "Documented the v0.8.0 image API migration and the GitLab tag pipeline release process."
+        "at": "2026-12-18T18:14:53Z",
+        "reason": "Clarified selector inference, search and mutation options, and the recalculation result boundary."
       }
     },
     {

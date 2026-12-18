@@ -65,7 +65,7 @@ const paragraphProperties = {
 	after: Type.Optional(twips()),
 	left: Type.Optional(twips()),
 	hanging: Type.Optional(twips()),
-	keepNext: Type.Optional(Type.Boolean()),
+	keepNext: Type.Optional(Type.Boolean({ description: "Keep with next; false ends a group" })),
 	keepLines: Type.Optional(Type.Boolean()),
 	pageBreakBefore: Type.Optional(Type.Boolean()),
 };
@@ -115,7 +115,7 @@ export const docxLayoutSchema = Type.Object(
 						content: Type.Enum(["keep", "clear_text"], {
 							type: "string",
 							description:
-								"Explicit content policy; vertical merges and reference-bearing rows rejected",
+								"Explicit content policy; vertical/legacy merges and reference-bearing rows rejected",
 						}),
 						labels: Type.Optional(
 							Type.Array(Type.String({ maxLength: 128 }), {
@@ -151,7 +151,7 @@ export const docxLayoutSchema = Type.Object(
 	{
 		...object,
 		description:
-			"Bounded DOCX story layout edits; source indexes from view=structure. Paragraph rules run before row clones. No effective-style or pagination guarantee",
+			"Indexed DOCX layout patch; rules run before row clones. Refuses revisions/content controls in the selected story, macros and signatures. Resizes DrawingML pictures, not VML.",
 	},
 );
 export type DocxLayout = Static<typeof docxLayoutSchema>;

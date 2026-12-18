@@ -51,8 +51,8 @@ view: text | formatting | structure | review | comments
 ```
 
 For an ordinary PDF text read use `filler({ path: "paper.pdf" })`; add
-`query` to search. The `.pdf` extension is case-insensitive. PDF read
-defaults to text even with explicit `format` and `action`. Explicit
+`query` to search. The `.pdf` suffix is matched case-insensitively. PDF
+read defaults to text even with explicit `format` and `action`. Explicit
 selectors remain supported; other formats and mutations require both
 `format` and `action`. Irrelevant fields are rejected.
 
@@ -81,7 +81,7 @@ combination and supply only its relevant fields:
 | PDF | `patch` | omitted | distinct `output` and `pdf_comments` (approximate native-text highlights) and/or `pdf_comment_edits`; optional `dry_run` |
 | PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; XLSX defaults to `gridcraft` (no disjoint print areas); PPTX uses `libreoffice` |
 | XLSX | `read` | `structure` | none |
-| XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map` |
+| XLSX | `write` | omitted | template `path`, `source_csv`, `sheet`, A1 `start_cell`, `output`; optional `column_map`, `has_header`, `value_mode`, `dry_run`, `overwrite_original` |
 | XLSX | `patch` | omitted | `output` and either `sheet` with A1 `range`/`xlsx_patches`, `sheet` with `xlsx_formula` / `xlsx_formulas`, `xlsx_formula_sheets` without `sheet`, or `xlsx_recalculate: true` alone; optional `dry_run`, `overwrite_original` |
 
 PDF `write` and XLSX search are unsupported; Office-to-PDF conversion
@@ -92,17 +92,21 @@ explicitly instead of being ignored.
 Paths resolve relative to Pi's current working directory; absolute paths
 and Pi-style paths prefixed with `@` are also accepted. Output must not
 alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
-patches and XLSX writes can replace their primary input with
-`overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot.
+patches (including DOCX tracked replacement and XLSX recalculation) and
+XLSX writes can replace their primary input with
+`overwrite_original: true`. PDF patches and Markdown-to-Office writes
+cannot.
 
 `first_page` and `last_page` select 1-based inclusive physical pages for
 PDF text reads and search. Both must be positive, and `first_page`
 cannot exceed `last_page`. Use `start_cell` like `A2` and `range` like
 `A2:D10`; a range may also be one cell.
 
-XLSX writes skip the first CSV record by default and preserve fields as
-text by default. `dry_run: true` still requires `output`, but it does
-not create or replace it.
+Search is case-sensitive by default; `ignore_case: true` is available
+for DOCX, PDF, and PPTX search. XLSX writes skip the first CSV record
+and preserve fields as text by default. `dry_run: true` still requires
+`output`, but does not create or replace it. It is supported for DOCX
+compose, patches except `tracked_replace`, and XLSX write.
 
 Example calls:
 
@@ -640,9 +644,10 @@ unrelated parts are unchanged; worksheet XML is re-serialized. Results
 are calculated by LibreOffice, not Excel, so function coverage, locale
 and volatile functions can differ. Workbooks with external links are
 refused. The source is modified only when `overwrite_original: true` is
-requested; values are not returned. Check `written`: when there are no
-formula cells, it is false and the output is left untouched, even if it
-already exists. Requires `libreoffice` on PATH.
+requested. The result reports formula counts, write status and warnings,
+not formula text or computed values. When there are no formula cells,
+`written` is false and the output is left untouched, even if it already
+exists. Requires `libreoffice` on PATH.
 
 Formula edits discard a conventional `xl/calcChain.xml` calculation
 order cache and its workbook relationship and content-type override.

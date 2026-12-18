@@ -55,17 +55,15 @@ input (including a reference document or source CSV). Where supported,
 `overwrite_original: true` allows replacement of the primary input
 through its own path or a symlink, not through another hard-linked name.
 These checks are not a lock against concurrent path changes. `dry_run`
-is supported for ordinary/layout DOCX patches, DOCX composition, PPTX
-patches and XLSX writes/patches; it still requires an output path but
-does not create or replace it. Export has no dry-run mode. DOCX
-`tracked_replace` rejects `dry_run`, even `false`.
+is supported for DOCX composition, DOCX/PDF/PPTX/XLSX patches and XLSX
+writes; it still requires an output path but does not publish. Export
+and DOCX `tracked_replace` reject the field, even when `false`. DOCX,
+PDF, and PPTX search accept `ignore_case`; it defaults to false.
 
-Prompt guidance supplies the compact operation matrix needed to choose a
-valid call without retrying through invalid combinations. It names path
-roles, required XLSX write and patch fields, PPTX patch fields, XLSX's
-content-free privacy boundary, PDF search and XLSX write defaults,
-page-range rules, and operation-appropriate narrowing of truncated
-results.
+Prompt guidance supplies a compact operation matrix, safe follow-up
+calls for bounded results, and privacy and renderer caveats. Field
+shapes, defaults, units and operation-specific limits live in the schema
+rather than being repeated in the prompt.
 
 That guidance is package-owned. The registered `promptSnippet` and
 `promptGuidelines` travel with `pi-filler` and are the appropriate place
@@ -296,8 +294,9 @@ always recalculate. The converted workbook is read only for each formula
 cell's `t` and `v`; those are copied into the original worksheet XML,
 which is validated to keep formula text and cell sets identical before
 atomic publication. External-link parts are refused. Dry runs compute
-and validate without publishing. With zero formula cells, `written` is
-false and the output is untouched even without a dry run.
+and validate without publishing. Results report counts, write status and
+warnings, not formula text or computed values. With zero formula cells,
+`written` is false and the output is untouched even without a dry run.
 
 Formula edits discard the conventional `xl/calcChain.xml` calculation
 order cache, its unique workbook relationship, and its content-type
@@ -522,11 +521,13 @@ editor, does not support untracked edits, and does not guarantee Word
 fidelity.
 
 A DOCX patch takes exactly one of `patches`, `docx_layout` and
-`tracked_replace`. Tracked replacement requires `path`, a distinct
-`output` (an existing one is replaced on success), and an object with
-nonempty string `old`, string `new` (empty deletes), nonempty string
-`author`, and optional `expected_sha256` (64 lowercase hex digits).
-Extra object keys, `view`, and `dry_run` are rejected.
+`tracked_replace`. Tracked replacement requires `path`, `output`, and an
+object with nonempty string `old`, string `new` (empty deletes),
+nonempty string `author`, and optional `expected_sha256` (64 lowercase
+hex digits). `output` must be distinct unless `overwrite_original: true`
+explicitly allows replacing the source. An existing distinct output is
+replaced on success. Extra object keys, `view`, and `dry_run` are
+rejected.
 
 This path uses a separately installed `docxquisite` executable on
 `PATH`; pi-filler does not install or download it. It probes protocol v1

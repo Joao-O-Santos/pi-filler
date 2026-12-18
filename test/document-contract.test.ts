@@ -47,20 +47,14 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	const props = fillerSchema.properties as unknown as Record<string, Record<string, unknown>>;
 	assert.match(
 		String(props.export_backend.description),
-		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*disjoint.*PPTX uses libreoffice.*Explicit choices never fall back/,
+		/WordCraft \(strict\) for DOCX, GridCraft \(no disjoint print areas\) for XLSX, LibreOffice for PPTX.*only if the preferred CLI is missing and neither backend nor review was specified/,
 	);
-	assert.match(String(props.wordcraft_review.description), /ask if unclear/);
 	for (const field of [props.first_page, props.last_page]) {
 		assert.match(
 			String(field.description),
 			/1-based inclusive physical page for PDF text read\/search/,
 		);
 	}
-	assert.match(String(props.xlsx_recalculate.description), /unless overwrite_original/);
-	assert.match(
-		String(props.xlsx_recalculate.description),
-		/zero formulas written is false.*output is untouched/,
-	);
 	assert.match(
 		String(props.column_map.description),
 		/Selected CSV.*ordinals.*headers.*Positive decimal keys without leading zeros.*has_header=true.*unique CSV headers/,
@@ -71,36 +65,29 @@ test("new operation contract rejects irrelevant fields before file access and ad
 	);
 	assert.match(
 		String(props.output.description),
-		/distinct from every input.*PDF export writes a persistent, potentially sensitive \.pdf file/,
+		/Must not alias any input \(including references, CSV and donor\).*PDF export writes a persistent, potentially sensitive \.pdf file/,
 	);
 	assert.match(String(props.view.description), /full unpaginated list.*sensitive/);
 	assert.match(
 		String(props.wordcraft_review.description),
-		/only when.*If needed.*explicit review request prevents LibreOffice fallback/,
+		/Required with WordCraft; omit with LibreOffice.*clean omits.*markup requests/,
 	);
+	const layout = JSON.stringify(props.docx_layout);
+	assert.match(layout, /240ths of a line/);
+	assert.match(layout, /vertical\/legacy merges.*reference-bearing rows rejected/);
+	assert.match(layout, /Resizes DrawingML pictures, not VML/);
 	for (const requirement of [
-		/column_map.*selected CSV ordinals.*Positive decimal keys without leading zeros.*has_header=true.*case-sensitive.*case-insensitive/,
-		/separate Chromium web screenshot tool only after independently verifying its availability and that the intended PDF page is fully loaded/,
-		/Office documents, explicitly export to PDF first.*persists.*sensitive content.*Pagination depends on the export backend/,
-		/Listing returns the full unpaginated list.*sensitive/,
-		/xlsx_recalculate.*Check written: zero formulas leave output untouched/,
-		/action export.*when WordCraft is used, ask.*wordcraft_review.*clean.*markup/,
-		/XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice/,
-		/fallback is only for a missing CLI.*no explicit backend or review request.*Do not silently retry/,
-		/actual backend\/version.*not document contents or XLSX diagnostics.*does not guarantee content coverage/,
-		/may print hidden content.*recalculate formulas.*Do not read private workbook.*Review the PDF locally/,
-		/Output must not alias any input.*references and CSV/,
-		/docx_compose/,
-		/docx_layout/,
-		/240ths/,
-		/effective inherited appearance/,
-		/vertical\/legacy merges/,
-		/overflow/,
-	])
-		assert.ok(
-			guidelines.some((line) => requirement.test(line)),
-			String(requirement),
-		);
+		/verify any independent Chromium screenshot tool is available and the intended page fully loaded/,
+		/Treat exports as sensitive: review pagination, overflow and markup locally before sharing/,
+		/If WordCraft is needed, ask when the required wordcraft_review choice is unclear/,
+		/Do not silently switch renderers after failure/,
+		/actual backend\/version.*not document contents or renderer diagnostics.*does not prove coverage or fidelity/,
+		/may print hidden content.*recalculate/,
+		/docx_compose.*output distinct from both inputs.*not sanitization/,
+		/docx_layout.*view=structure.*nextOffset.*not effective styles/,
+	]) {
+		assert.match(guidelines.join("\n"), requirement);
+	}
 });
 
 test("the schema omits image view and legacy requests fail before file access", async () => {
