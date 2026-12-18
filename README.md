@@ -93,7 +93,10 @@ alias a Markdown reference document or source CSV. DOCX, PPTX, and XLSX
 patches and XLSX writes can replace their primary input with
 `overwrite_original: true`. Markdown-to-DOCX and PPTX writes cannot. For
 image reads, `output` is an existing directory or PNG prefix; the
-operation creates page images rather than one final PNG file.
+operation creates page images rather than one final PNG file. A
+successful read replaces all matching prefix images, including pages
+outside the selected range. Use a fresh prefix to retain earlier
+renders.
 
 `first_page` and `last_page` select 1-based inclusive pages. Both must
 be positive, and `first_page` cannot exceed `last_page`. Use
@@ -155,16 +158,18 @@ inputs.
 - Listing (`read`, `view: comments`) returns supported annotations with
   `/Contents` or `/RC` as JSON: `id`, `page`, `subtype`, `author`,
   `comment`, `anchor` (when known), `inReplyTo` (when linked), and
-  `modified`. Popup and widget annotations are excluded. Replies can be
-  listed and edited, but this tool cannot create replies or delete
-  comments. Existing unique `pi-filler:` ids are preserved. Other
-  comments get content-bound ids unless already assigned a pi-filler
-  locator; editing promotes a locator into `/NM` so it remains stable in
-  the output. Changing an annotation before editing makes its locator
-  stale. Indirect strings and supported indirect rich-text streams are
-  resolved; unsupported or undecodable rich-text streams and colliding
-  effective ids fail closed. FreeText edits discard `/AP` to avoid stale
-  visible text; viewers may regenerate a default appearance.
+  `modified`. The full list is unpaginated and may contain sensitive
+  text and authors; read it only when needed. Popup and widget
+  annotations are excluded. Replies can be listed and edited, but this
+  tool cannot create replies or delete comments. Existing unique
+  `pi-filler:` ids are preserved. Other comments get content-bound ids
+  unless already assigned a pi-filler locator; editing promotes a
+  locator into `/NM` so it remains stable in the output. Changing an
+  annotation before editing makes its locator stale. Indirect strings
+  and supported indirect rich-text streams are resolved; unsupported or
+  undecodable rich-text streams and colliding effective ids fail closed.
+  FreeText edits discard `/AP` to avoid stale visible text; viewers may
+  regenerate a default appearance.
 - Search returns page-aware matches and supports 1-based inclusive page
   ranges, case-insensitive matching, and literal rather than
   regular-expression queries.
@@ -396,11 +401,12 @@ pagination or Microsoft Word equivalence.
 DOCX export defaults to `wordcraft-cli` when available. Choose
 `wordcraft_review: "clean"` to omit printed review markup or `"markup"`
 to request printed comments and tracked changes. If the intended review
-visibility is unclear, confirm it rather than guessing; WordCraft
-requires this choice. It uses `--strict`, which refuses missing glyphs
-or missing/undecodable pictures reported by the renderer. It does not
-request field updates or accept a password. Inspect the PDF: `clean` is
-not a confidentiality sanitizer.
+visibility is unclear when WordCraft is used, confirm it rather than
+guessing; WordCraft requires this choice. Explicit LibreOffice and
+eligible missing-WordCraft fallback do not require it. WordCraft uses
+`--strict`, which refuses missing glyphs or missing/undecodable pictures
+reported by the renderer. It does not request field updates or accept a
+password. Inspect the PDF: `clean` is not a confidentiality sanitizer.
 
 With neither backend nor review specified, DOCX silently uses
 LibreOffice only when `wordcraft-cli` is confirmed missing on `PATH`
@@ -480,11 +486,15 @@ reveal limited layout and occupancy information.
 CSV writes skip the first record by default (`has_header: true`) and
 preserve fields as text by default (`value_mode: "text"`). Automatic
 mode recognizes only empty values, numbers, and booleans; it does not
-infer dates or formulas. `column_map` optionally maps either all 1-based
-CSV ordinals or all exact CSV headers to absolute XLSX column letters,
-such as `{ "1": "A", "2": "C" }`. Header mappings require unique CSV
-headers; destinations must be unique. The entire write fails if its
-mapped destination cells intersect an existing formula or merged range.
+infer dates or formulas. `column_map` optionally maps selected source
+columns, using either 1-based CSV ordinals or exact CSV headers, to
+unique absolute XLSX column letters, such as `{ "1": "A", "2": "C" }`.
+Positive decimal keys without leading zeros are ordinals, not header
+names; do not mix key types. Header mapping requires `has_header: true`
+and unique headers across the CSV header row. Sheet names are
+case-sensitive for writes and formatting patches, but case-insensitive
+for formula patches. The entire write fails if mapped destination cells
+intersect an existing formula or merged range.
 
 XLSX patches support bold, italic, font size, six-digit RGB fills,
 horizontal and vertical alignment, wrapping, Excel number-format codes,
@@ -582,7 +592,9 @@ unrelated parts are unchanged; worksheet XML is re-serialized. Results
 are calculated by LibreOffice, not Excel, so function coverage, locale
 and volatile functions can differ. Workbooks with external links are
 refused. The source is modified only when `overwrite_original: true` is
-requested; values are not returned. Requires `libreoffice` on PATH.
+requested; values are not returned. Check `written`: when there are no
+formula cells, it is false and the output is left untouched, even if it
+already exists. Requires `libreoffice` on PATH.
 
 Formula edits discard a conventional `xl/calcChain.xml` calculation
 order cache and its workbook relationship and content-type override.

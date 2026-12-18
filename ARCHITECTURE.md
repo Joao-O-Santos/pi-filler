@@ -115,20 +115,20 @@ highlighted text.
 
 `view: comments` lists non-popup, non-widget annotations with textual
 `/Contents` or rich-text `/RC`, including replies through `/IRT`. It
-returns subtype, author, comment text, modified date, a reply link when
-resolvable, and the highlight anchor when pi-filler stored one. Unique
-existing `pi-filler:` IDs are preserved. Other annotations get a
-`pdf-comment:v1:` locator containing the page, annotation-array
-position, and a SHA-256 fingerprint of the annotation. Duplicate or
-missing names therefore remain distinguishable. Indirect PDF strings are
-resolved for names, authors, and comment text; indirect rich-text
-streams are decoded when supported by the PDF library. The locator
-resolves only while the comment and its position are unchanged; editing
-promotes that id into `/NM` so it stays stable in the output. Effective
-ID collisions fail closed rather than selecting either annotation. This
-is a stale-target check, not a cryptographic identity or protection from
-a deliberately forged PDF. Unsupported or undecodable rich-text streams
-are rejected.
+returns the full unpaginated list, including sensitive authors and
+comment text, modified dates, reply links when resolvable, and highlight
+anchors when pi-filler stored them. Unique existing `pi-filler:` IDs are
+preserved. Other annotations get a `pdf-comment:v1:` locator containing
+the page, annotation-array position, and a SHA-256 fingerprint of the
+annotation. Duplicate or missing names therefore remain distinguishable.
+Indirect PDF strings are resolved for names, authors, and comment text;
+indirect rich-text streams are decoded when supported by the PDF
+library. The locator resolves only while the comment and its position
+are unchanged; editing promotes that id into `/NM` so it stays stable in
+the output. Effective ID collisions fail closed rather than selecting
+either annotation. This is a stale-target check, not a cryptographic
+identity or protection from a deliberately forged PDF. Unsupported or
+undecodable rich-text streams are rejected.
 
 Edits validate all ids before writing and preserve unrelated annotation
 dictionaries, geometry, author, and subtype. They replace `/Contents`,
@@ -141,9 +141,11 @@ editable as ordinary annotations, but cannot be created or deleted.
 
 Image reads render selected pages through `pdftocairo -png`. Rendering
 happens under a temporary sibling directory. Existing outputs for the
-requested prefix are replaced only after `pdftocairo` succeeds, so a
-failed render does not destroy a previous successful result. Generated
-page files are sorted by numeric page number.
+requested prefix are replaced only after `pdftocairo` succeeds,
+including matching images outside a selected page range. Use a fresh
+prefix to retain earlier renders. A failed render does not destroy a
+previous successful result. Generated page files are sorted by numeric
+page number.
 
 ## XLSX
 
@@ -162,10 +164,13 @@ Worksheet names are resolved through `xl/workbook.xml` relationships
 rather than filename assumptions. `csv-parse` handles source CSV syntax.
 Writes use inline strings by default, may infer only empty, numeric, and
 boolean primitives in automatic mode, and never infer dates or formulas.
-An optional column map maps either all 1-based source ordinals or all
-exact, unique CSV headers to absolute Excel columns; maps may omit
-source columns but cannot repeat a destination. Destination formulas and
-merged ranges cause the entire write to fail.
+An optional column map maps selected source columns by either 1-based
+ordinals or exact headers to unique absolute Excel columns. Positive
+decimal keys without leading zeros are ordinals, not headers; key types
+cannot be mixed. Header mapping requires `has_header: true` and a unique
+CSV header row. Write and formatting-patch worksheet names are
+case-sensitive; formula patch names resolve case-insensitively.
+Destination formulas and merged ranges cause the entire write to fail.
 
 Style patches cover bold, italic, font size in points, RGB fill,
 alignment, wrapping, Excel number-format codes, and a uniform border.
@@ -223,7 +228,8 @@ always recalculate. The converted workbook is read only for each formula
 cell's `t` and `v`; those are copied into the original worksheet XML,
 which is validated to keep formula text and cell sets identical before
 atomic publication. External-link parts are refused. Dry runs compute
-and validate without publishing.
+and validate without publishing. With zero formula cells, `written` is
+false and the output is untouched even without a dry run.
 
 Formula edits discard the conventional `xl/calcChain.xml` calculation
 order cache, its unique workbook relationship, and its content-type
@@ -400,8 +406,10 @@ headless `wordcraft-cli` by default, or when `wordcraft` is explicitly
 selected. WordCraft requires `wordcraft_review`: `clean` omits printed
 markup, `markup` passes `--markup` to request printed comments and
 tracked changes. An unspecified review choice fails if WordCraft is
-selected. Clean is not sanitization; inspect before sharing. Explicit
-`libreoffice` does not accept `wordcraft_review`.
+selected; ask about an unclear choice only when WordCraft is needed.
+Clean is not sanitization; inspect before sharing. Explicit
+`libreoffice` does not accept `wordcraft_review`, while a review request
+prevents automatic LibreOffice fallback.
 
 XLSX defaults to `gridcraft-cli`; explicit `libreoffice` bypasses
 GridCraft. PPTX PDF export, Office image reads and XLSX recalculation

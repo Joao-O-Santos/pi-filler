@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-11T20:41:26Z",
+  "confirmedAt": "2026-12-18T12:43:19Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
@@ -15,20 +15,20 @@
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:e99ee8f28c7846c44137171bfbc5ba72ffc8d529e5ecd7d5af5cfd1ba7bd45b7",
+      "fingerprint": "sha256:5c329214d4649ce589461823fc2e90b9dd545b43e679ef2e8d809779d8b4a084",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T20:41:26Z",
-        "reason": "Documented relationship-based worksheet checks, path-free queue setup errors, and explicit formula overwrite. make verify: 289 passed, none skipped; make site passed."
+        "at": "2026-12-18T12:43:19Z",
+        "reason": "Clarified implemented XLSX mapping and recalculation, image replacement, PDF comments, and WordCraft review contracts. make verify: 291 passed, none skipped; make site passed."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:a44d3d3debab56b3b9713c7a4869209c5dc52a2d2b0196331978051c61f03d2b",
+      "fingerprint": "sha256:ae4a24251bb39d789d1d7e57e81a71f5fe21f49a5272f11a975d33967b57bf0d",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-11T20:41:26Z",
-        "reason": "Aligned the XLSX patch matrix and formula output guidance with the tool contract."
+        "at": "2026-12-18T12:43:19Z",
+        "reason": "Clarified implemented XLSX mapping and recalculation, image replacement, PDF comments, and WordCraft review contracts. make verify: 291 passed, none skipped; make site passed."
       }
     },
     {

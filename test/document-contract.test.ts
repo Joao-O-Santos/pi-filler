@@ -49,11 +49,36 @@ test("new operation contract rejects irrelevant fields before file access and ad
 		String(props.export_backend.description),
 		/DOCX prefers wordcraft.*XLSX prefers gridcraft.*disjoint.*PPTX uses libreoffice.*Explicit choices never fall back/,
 	);
-	assert.match(String(props.wordcraft_review.description), /Ask if unclear/);
+	assert.match(String(props.wordcraft_review.description), /ask if unclear/);
 	assert.match(String(props.last_page.description), /DOCX\/PPTX\/XLSX image read/);
 	assert.match(String(props.xlsx_recalculate.description), /unless overwrite_original/);
+	assert.match(
+		String(props.xlsx_recalculate.description),
+		/zero formulas written is false.*output is untouched/,
+	);
+	assert.match(
+		String(props.column_map.description),
+		/Selected CSV.*ordinals.*headers.*Positive decimal keys without leading zeros.*has_header=true.*unique CSV headers/,
+	);
+	assert.match(
+		String(props.sheet.description),
+		/case-sensitive.*write\/format patch.*case-insensitive.*formula/,
+	);
+	assert.match(
+		String(props.output.description),
+		/replace all matching prefix images.*outside the selected page range.*fresh prefix/,
+	);
+	assert.match(String(props.view.description), /full unpaginated list.*sensitive/);
+	assert.match(
+		String(props.wordcraft_review.description),
+		/only when.*If needed.*explicit review request prevents LibreOffice fallback/,
+	);
 	for (const requirement of [
-		/action export.*ask the user.*wordcraft_review.*clean.*markup/,
+		/column_map.*selected CSV ordinals.*Positive decimal keys without leading zeros.*has_header=true.*case-sensitive.*case-insensitive/,
+		/image output.*replaces all matching prefix images.*fresh prefix/,
+		/Listing returns the full unpaginated list.*sensitive/,
+		/xlsx_recalculate.*Check written: zero formulas leave output untouched/,
+		/action export.*when WordCraft is used, ask.*wordcraft_review.*clean.*markup/,
 		/XLSX prefers GridCraft, which rejects disjoint print areas; PPTX uses LibreOffice/,
 		/fallback is only for a missing CLI.*no explicit backend or review request.*Do not silently retry/,
 		/actual backend\/version.*not document contents or XLSX diagnostics.*does not guarantee content coverage/,
