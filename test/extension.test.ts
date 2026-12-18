@@ -146,6 +146,8 @@ test("extension registers one self-describing filler tool", () => {
 	>;
 	assert.match(String(properties.format?.description), /target format/);
 	assert.match(String(properties.path?.description), /Markdown source.*PPTX/);
+	assert.match(String(properties.path?.description), /regular PDF at most 32 MiB/);
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /30-second whole-search timeout.*smaller range cannot bypass the input size limit/.test(guideline)));
 	assert.match(String(properties.output?.description), /output directory\/PNG prefix/);
 	assert.match(String(properties.query?.description), /PPTX/);
 	assert.match(String(properties.pptx_patches?.description), /targeted text/);

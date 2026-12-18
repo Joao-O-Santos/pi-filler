@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 
 let LiteParse;
@@ -89,12 +90,16 @@ async function main() {
 			return;
 		}
 	}
-	const file = await open(path, "r");
+	const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
 	let bytes;
 	try {
 		const limit = 32 * 1024 * 1024;
 		const info = await file.stat();
-		if (!info.isFile() || info.size > limit) throw new Error();
+		if (!info.isFile()) throw new Error();
+		if (info.size > limit) {
+			process.exitCode = 5;
+			return;
+		}
 		bytes = Buffer.alloc(limit + 1);
 		let length = 0;
 		while (length < bytes.length) {
@@ -102,7 +107,10 @@ async function main() {
 			if (!bytesRead) break;
 			length += bytesRead;
 		}
-		if (length > limit) throw new Error();
+		if (length > limit) {
+			process.exitCode = 5;
+			return;
+		}
 		bytes = bytes.subarray(0, length);
 		if (bytes.subarray(0, 1024).indexOf("%PDF-") < 0) throw new Error();
 	} finally {

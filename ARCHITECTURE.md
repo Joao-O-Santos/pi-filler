@@ -114,6 +114,7 @@ message. LiteParse currently distributes native addons for macOS and
 Windows x64/arm64, Linux glibc x64/arm64, and Linux musl x64; other
 platforms may not work. Extracted text over 32 MiB fails rather than
 silently dropping pages; select a smaller range. Each Node subprocess
+opens inputs nonblocking where supported, rejects nonregular files, and
 reads regular PDFs up to 32 MiB, has a 10 MiB output cap and a 30-second
 timeout. Errors suppress source paths and parser diagnostics.
 Cancellation terminates the direct child. Extraction is lossy and is not
@@ -129,7 +130,9 @@ Unicode JavaScript regex, case-sensitive unless `ignore_case` is set;
 stdin, not in arguments. Regex execution cannot block the agent event
 loop. The same 32 MiB input cap applies; cancellation or the 30-second
 whole-search timeout terminates the child without partial results. A
-malformed regex reports a path- and query-free error.
+malformed regex reports a path- and query-free error. Input-size errors
+are distinct from extracted-text limits; narrowing the page range cannot
+bypass the input cap. Timeout errors suggest narrowing or simplifying.
 
 The child keeps only the first matching lines that fit the excerpt
 budget (2,000 lines or 50 KiB), but counts every matching line in the

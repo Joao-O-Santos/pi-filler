@@ -159,8 +159,9 @@ inputs.
   work. Reinstall optional dependencies on the target platform if the
   addon is missing. Selection is bounded to 100,000 pages and extracted
   text to 32 MiB; narrower ranges can recover from the latter limit.
-  PDFs are limited to 32 MiB; individual batches of 100 pages have a
-  30-second timeout and 10 MiB subprocess output limit. Extraction is
+  Input PDFs are limited to 32 MiB regardless of page selection; use a
+  smaller PDF file for that limit. Individual batches of 100 pages have
+  a 30-second timeout and 10 MiB subprocess output limit. Extraction is
   lossy, may omit non-text content, and is not OCR; inspect images when
   uncertain.
 - Search matches individual lines of LiteParse's extracted PDF text

@@ -29,7 +29,17 @@ async function runLiteParse(request: object, signal?: AbortSignal, search = fals
 			maxBufferBytes: search ? 6 * DEFAULT_MAX_BYTES + 1024 : 10 * 1024 * 1024,
 			hideErrorDiagnostics: true,
 		},
-	);
+	).catch((error: unknown) => {
+		if (error instanceof Error && error.message === "node timed out after 30000ms") {
+			throw new Error(
+				search
+					? "PDF search timed out after 30 seconds; narrow the page range or simplify the query"
+					: "PDF extraction batch timed out after 30 seconds; narrow the page range",
+			);
+		}
+		throw error;
+	});
+	if (result.code === 5) throw new Error("PDF input exceeds 32 MiB; use a smaller PDF file");
 	if (result.code === 2)
 		throw new Error(
 			"LiteParse or its native addon is unavailable; reinstall optional dependencies for a supported platform",

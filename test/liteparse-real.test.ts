@@ -6,7 +6,30 @@ import { join } from "node:path";
 import test from "node:test";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
-import { extractLiteParse } from "../src/liteparse.js";
+import { extractLiteParse, searchLiteParse } from "../src/liteparse.js";
+
+test("PDF input size and nonregular files fail without exposing paths", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-input-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const path = join(dir, "private-synthetic.pdf");
+	await writeFile(path, "%PDF-");
+	await truncate(path, 32 * 1024 * 1024 + 1);
+	for (const operation of [
+		() => extractLiteParse(path, { firstPage: 1, lastPage: 1 }),
+		() => searchLiteParse(path, "test", {}),
+	]) {
+		await assert.rejects(operation(), {
+			message: "PDF input exceeds 32 MiB; use a smaller PDF file",
+		});
+	}
+	if (process.platform !== "win32") {
+		const fifo = join(dir, "private-fifo.pdf");
+		execFileSync("mkfifo", [fifo]);
+		const start = Date.now();
+		await assert.rejects(searchLiteParse(fifo, "test", {}), { message: "PDF search failed" });
+		assert.ok(Date.now() - start < 5000);
+	}
+});
 
 test("PDF viewing batches pages and reports bounded output", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "liteparse-view-"));
@@ -143,7 +166,7 @@ test("LiteParse extracts physical pages including empty pages", async () => {
 		await truncate(path, 32 * 1024 * 1024 + 1);
 		await assert.rejects(
 			extractLiteParse(path, { firstPage: 1, lastPage: 1 }),
-			/PDF extraction failed/,
+			/PDF input exceeds 32 MiB/,
 		);
 		await writeFile(path, "private synthetic invalid pdf content");
 		await assert.rejects(

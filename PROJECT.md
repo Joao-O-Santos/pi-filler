@@ -333,6 +333,13 @@ for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
 
+LiteParse input handling passed `make verify` (298 tests passed, none
+skipped in each run, 98.13% line and 97.71% function coverage) with a
+local docxquisite launcher; `make site` passed. Synthetic tests cover
+oversized input, POSIX FIFO rejection, and line- and byte-limited search
+excerpts with complete counts. The 30-second timeout wording is not
+exercised by a full-duration timeout test.
+
 LiteParse PDF search passed `make verify` (296 tests passed, none
 skipped in each run, 98.12% line and 97.70% function coverage) with a
 local docxquisite launcher; `make site` passed. Synthetic PDFs cover

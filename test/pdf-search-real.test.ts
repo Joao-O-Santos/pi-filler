@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -23,6 +24,44 @@ async function pdfFixture(t: TestContext, pages: string[][]) {
 	await writeFile(path, await doc.save());
 	return { path, directory };
 }
+
+test("search helper counts all matches when line or byte budget admits no further excerpts", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-mock-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const pkg = join(dir, "node_modules", "@llamaindex", "liteparse");
+	await mkdir(pkg, { recursive: true });
+	await writeFile(
+		join(pkg, "package.json"),
+		JSON.stringify({ type: "module", exports: "./index.js" }),
+	);
+	await writeFile(
+		join(pkg, "index.js"),
+		`export class LiteParse { async parse() { return { totalPages: 1, pages: [{pageNum: 1, text: "hit one\\nhit two\\nhit three"}] }; } }`,
+	);
+	const helper = join(dir, "helper.mjs");
+	await copyFile(new URL("../src/liteparse-helper.mjs", import.meta.url), helper);
+	const path = join(dir, "input.pdf");
+	await writeFile(path, "%PDF-synthetic");
+	for (const [maxLines, maxBytes, text, truncatedBy] of [
+		[1, 1000, "page 1: hit one", "lines"],
+		[10, 1, "", "bytes"],
+	] as const) {
+		const output = execFileSync(process.execPath, [helper], {
+			input: JSON.stringify({
+				path,
+				firstPage: 1,
+				lastPage: 1,
+				search: { query: "hit", maxLines, maxBytes },
+			}),
+		});
+		assert.deepEqual(JSON.parse(output.toString()), {
+			text,
+			matchCount: 3,
+			totalBytes: 49,
+			truncatedBy,
+		});
+	}
+});
 
 test("PDF search matches extracted lines with literal, regex and case controls", async (t) => {
 	const { path, directory } = await pdfFixture(t, [

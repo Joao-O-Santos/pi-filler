@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T13:23:29Z",
+  "confirmedAt": "2026-12-18T13:28:33Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:f65ef1075e32ea16b21f9b60debf5db5b9f9991afdbf11866228f55b3b4c1292",
+      "fingerprint": "sha256:4d46033bd588c30c7f10b70b0dc54cf257639ba5e9bf50ec832b7a50de6c7255",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T13:23:29Z",
-        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
+        "at": "2026-12-18T13:28:33Z",
+        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:39c37249c6aa95e9f1b4954ffa0a9e7b38d2f748fc04ed31ff3beff8beecbe63",
+      "fingerprint": "sha256:767ed49e52cc1ed68cd868df92ac57e3c8831ddcdf9bb3edd77ee4459e513b68",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:23:29Z",
-        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
+        "at": "2026-12-18T13:28:33Z",
+        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:c83b77bf4cbc84dc5c4e654bcda99eec66d3558b7f0646622afa174dfef53a50",
+      "fingerprint": "sha256:d50de4993bc506d79f21eb7d76b62b394e3010202f421a9cc8ed64141857ab2e",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T13:23:29Z",
-        "reason": "Documented LiteParse PDF search, query compatibility, limits and retained Poppler routes. make verify and make site passed."
+        "at": "2026-12-18T13:28:33Z",
+        "reason": "Clarified LiteParse input and timeout limits and verified nonblocking input handling and synthetic search truncation."
       }
     },
     {
