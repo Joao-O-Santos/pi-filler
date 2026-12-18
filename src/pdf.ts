@@ -33,7 +33,7 @@ function commandOptions(options: RunCommandOptions | undefined, cwd: string): Ru
 export async function readPdfText(
 	path: string,
 	range: PageRange = {},
-	options?: RunCommandOptions,
+	options?: { signal?: AbortSignal; ocr?: boolean },
 ): Promise<PdfTextResult> {
 	const firstPage = range.firstPage ?? 1;
 	const requestedLast = range.lastPage ?? 100_000;
@@ -53,6 +53,7 @@ export async function readPdfText(
 		const result = await extractLiteParse(resolve(path), {
 			firstPage: first,
 			lastPage: Math.min(first + 99, requestedLast),
+			ocr: options?.ocr,
 			signal: options?.signal,
 		});
 		if (totalPages && totalPages !== result.totalPages)
@@ -94,7 +95,12 @@ function escapeRegex(value: string): string {
 export function searchPdf(
 	path: string,
 	query: string,
-	options: PageRange & { signal?: AbortSignal; ignoreCase?: boolean; literal?: boolean } = {},
+	options: PageRange & {
+		signal?: AbortSignal;
+		ignoreCase?: boolean;
+		literal?: boolean;
+		ocr?: boolean;
+	} = {},
 ) {
 	return searchLiteParse(resolve(path), query, options);
 }

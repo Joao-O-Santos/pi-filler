@@ -1,12 +1,35 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	copyFile,
+	mkdir,
+	mkdtemp,
+	readFile,
+	readdir,
+	rm,
+	stat,
+	truncate,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { executeFiller } from "../src/index.js";
 import { extractLiteParse, searchLiteParse } from "../src/liteparse.js";
+
+function setTestEnv(t: TestContext, env: Record<string, string>) {
+	for (const [key, value] of Object.entries(env)) {
+		const previous = process.env[key];
+		process.env[key] = value;
+		t.after(() => {
+			if (previous === undefined) delete process.env[key];
+			else process.env[key] = previous;
+		});
+	}
+}
 
 test("PDF input size and nonregular files fail without exposing paths", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "liteparse-input-"));
@@ -88,20 +111,29 @@ test("PDF viewing reports text truncation without losing page metadata", async (
 	}
 });
 
-test("missing LiteParse dependency exits without leaking diagnostics", async () => {
+test("missing OCR data fails before LiteParse import; neither error leaks diagnostics", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "liteparse-missing-"));
 	try {
 		const helper = join(dir, "helper.mjs");
 		await copyFile(new URL("../src/liteparse-helper.mjs", import.meta.url), helper);
-		assert.throws(
-			() => execFileSync(process.execPath, [helper], { input: "{}" }),
-			(error: unknown) => {
-				assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
-				assert.equal(error.status, 2);
-				assert.equal(String(error.stderr), "");
-				return true;
-			},
-		);
+		for (const [input, status] of [
+			["{}", 2],
+			['{"ocr":true}', 6],
+		] as const) {
+			assert.throws(
+				() =>
+					execFileSync(process.execPath, [helper], {
+						input,
+						env: { ...process.env, TESSDATA_PREFIX: dir },
+					}),
+				(error: unknown) => {
+					assert.ok(error && typeof error === "object" && "status" in error && "stderr" in error);
+					assert.equal(error.status, status);
+					assert.equal(String(error.stderr), "");
+					return true;
+				},
+			);
+		}
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
@@ -127,6 +159,149 @@ test("native dependency failure is actionable and suppresses diagnostics", async
 		process.env.PATH = previous;
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("PDF OCR is opt-in and uses existing English data for raster read and search", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-ocr-test-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const source = await PDFDocument.create();
+	const font = await source.embedFont(StandardFonts.Helvetica);
+	const page = source.addPage([612, 300]);
+	for (const [i, line] of [
+		"Synthetic Orchard",
+		"English scan test",
+		"Black text on white",
+	].entries()) {
+		page.drawText(line, { font, size: 32, x: 72, y: 200 - i * 44 });
+	}
+	const seed = join(dir, "seed.pdf");
+	const raster = join(dir, "raster");
+	await writeFile(seed, await source.save());
+	execFileSync("pdftocairo", ["-png", "-singlefile", seed, raster]);
+	const pdf = await PDFDocument.create();
+	pdf.addPage();
+	pdf.addPage([612, 300]).drawImage(await pdf.embedPng(await readFile(`${raster}.png`)), {
+		x: 0,
+		y: 0,
+		width: 612,
+		height: 300,
+	});
+	await writeFile(join(dir, "scan.pdf"), await pdf.save());
+
+	const installed = process.env.TESSDATA_PREFIX;
+	const home = join(dir, "home");
+	const temp = join(dir, "tmp");
+	const missing = join(dir, "missing");
+	for (const path of [home, temp, missing]) await mkdir(path);
+	setTestEnv(t, {
+		HOME: home,
+		USERPROFILE: home,
+		XDG_CACHE_HOME: home,
+		TMPDIR: temp,
+		TMP: temp,
+		TEMP: temp,
+		TESSDATA_PREFIX: missing,
+	});
+	const read = { path: "scan.pdf", first_page: 2, last_page: 2 };
+	const search = { ...read, query: "Synthetic Orchard", literal: true };
+	assert.doesNotMatch((await executeFiller(read, dir)).text, /Orchard/);
+	assert.equal((await executeFiller(search, dir)).details.matchCount, 0);
+	assert.equal((await executeFiller({ ...search, ocr: false }, dir)).details.matchCount, 0);
+	const missingData = /PDF OCR requires a readable, nonempty eng\.traineddata/;
+	await assert.rejects(executeFiller({ ...read, ocr: true }, dir), missingData);
+	const wrongData = join(missing, "eng.traineddata");
+	await mkdir(wrongData);
+	await assert.rejects(executeFiller({ ...search, ocr: true }, dir), missingData);
+	await rm(wrongData, { recursive: true });
+	await writeFile(wrongData, "not Tesseract data");
+	await assert.rejects(
+		executeFiller({ ...read, ocr: true }, dir),
+		/PDF extraction with OCR failed/,
+	);
+	assert.deepEqual(await readdir(home), []);
+	assert.deepEqual(await readdir(temp), []);
+
+	const candidates = installed
+		? [installed]
+		: ["/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata"];
+	for (const candidate of candidates) {
+		if (!(await stat(join(candidate, "eng.traineddata")).catch(() => undefined))?.isFile())
+			continue;
+		process.env.TESSDATA_PREFIX = candidate;
+		const extracted = await executeFiller({ ...read, ocr: true }, dir);
+		assert.match(extracted.text, /## Physical page 2[\s\S]*Synthetic Orchard/);
+		assert.equal(extracted.details.totalPages, 2);
+		const found = await executeFiller({ ...search, ocr: true }, dir);
+		assert.equal(found.details.matchCount, 1);
+		assert.match(found.text, /^page 2: .*Synthetic Orchard/);
+		assert.deepEqual(await readdir(home), []);
+		assert.deepEqual(await readdir(temp), []);
+		return;
+	}
+	t.skip("Install English Tesseract data or set TESSDATA_PREFIX for real OCR");
+});
+
+test("PDF OCR cancellation cleans the running helper's private home and cache", {
+	skip: process.platform === "win32",
+}, async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "liteparse-ocr-cancel-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const home = join(dir, "home");
+	const temp = join(dir, "tmp");
+	const ready = join(dir, "ready");
+	await mkdir(home);
+	await mkdir(temp);
+	const node = join(dir, "node");
+	await writeFile(
+		node,
+		`#!${process.execPath}
+const fs = require('node:fs');
+fs.writeFileSync(process.env.HOME + '/home-marker', 'test');
+fs.writeFileSync(process.env.XDG_CACHE_HOME + '/cache-marker', 'test');
+fs.writeFileSync(${JSON.stringify(ready)}, process.env.HOME);
+setInterval(() => {}, 1000);
+`,
+		{ mode: 0o700 },
+	);
+	setTestEnv(t, { PATH: dir, HOME: home, XDG_CACHE_HOME: home, TMPDIR: temp });
+	const controller = new AbortController();
+	const cancelled = assert.rejects(
+		executeFiller({ path: "scan.pdf", query: "test", ocr: true }, dir, controller.signal),
+		/aborted/,
+	);
+	try {
+		let childHome: string | undefined;
+		for (let i = 0; i < 200; i++) {
+			childHome = await readFile(ready, "utf8").catch(() => undefined);
+			if (childHome) break;
+			await delay(25);
+		}
+		assert.match(childHome ?? "", /pi-filler-ocr-/);
+		assert.deepEqual((await readdir(childHome ?? home)).sort(), ["cache-marker", "home-marker"]);
+	} finally {
+		controller.abort();
+		await cancelled;
+	}
+	assert.deepEqual(await readdir(home), []);
+	assert.deepEqual(await readdir(temp), []);
+});
+
+test("OCR is rejected on PDF image, comment, and Office reads", async () => {
+	await assert.rejects(
+		executeFiller({ path: "scan.pdf", view: "image", output: "out", ocr: false }, "."),
+		/does not accept ocr/,
+	);
+	await assert.rejects(
+		executeFiller({ path: "scan.pdf", view: "comments", ocr: true }, "."),
+		/does not accept ocr/,
+	);
+	await assert.rejects(
+		executeFiller(
+			{ path: "file.docx", format: "docx", action: "read", view: "text", ocr: true },
+			".",
+		),
+		/does not accept ocr/,
+	);
 });
 
 test("LiteParse extracts physical pages including empty pages", async () => {

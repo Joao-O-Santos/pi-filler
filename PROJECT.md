@@ -59,6 +59,9 @@ The current pre-1.0 source implements:
 - LiteParse PDF text reads with all-page batching, explicit physical
   page boundaries and original pagination, bounded page-aware LiteParse
   search with total matching-line counts, and selected-page rendering;
+- opt-in approximate English OCR for PDF text reads and search, using
+  existing Tesseract language data and temporary HOME/cache isolation;
+  highlights still use native text only;
 - transactional PDF highlight comments (`pdf_comments`) using
   approximate LiteParse word boxes for exact-once native phrases on
   unrotated pages, plus listing and editing textual comments on
@@ -337,6 +340,14 @@ private installer temporary-file cleanup, with offline subprocess tests
 for recovery, exhausted attempts, client/rate-limit errors, and cleanup.
 
 ## Verification
+
+Optional PDF OCR passed `make verify` with the local `docxquisite`
+launcher and `make site`. A synthetic raster PDF exercised English
+recognition and physical-page search with LiteParse 2.26.0. Tests also
+cover the disabled default, missing or invalid data, and temporary
+HOME/cache cleanup after success, failure, and cancellation. The native
+OCR test ran on Linux x64; it does not establish recognition accuracy
+across documents or offline behavior under future upstream versions.
 
 LiteParse PDF highlights passed `make verify` with a real local
 `docxquisite` launcher (298 passed, none skipped in each run, 97.88%

@@ -522,6 +522,13 @@ export const fillerSchema = Type.Object(
 		ignore_case: Type.Optional(
 			Type.Boolean({ default: false, description: "Ignore case for DOCX or PDF search" }),
 		),
+		ocr: Type.Optional(
+			Type.Boolean({
+				default: false,
+				description:
+					"PDF text read/search only: enable approximate English OCR with existing local Tesseract eng.traineddata",
+			}),
+		),
 		first_page: Type.Optional(
 			Type.Integer({
 				description:
@@ -585,6 +592,7 @@ const controlFields: ControlField[] = [
 	"overwrite_original",
 	"literal",
 	"ignore_case",
+	"ocr",
 	"first_page",
 	"last_page",
 ];
@@ -804,7 +812,7 @@ function assertSupported(input: NormalizedInput): void {
 			throw new Error("PDF search requires view=text or no view");
 		}
 		if (!input.query) throw new Error("PDF search requires query");
-		assertParameters(input, ["query", "literal", "ignore_case", "first_page", "last_page"]);
+		assertParameters(input, ["query", "literal", "ignore_case", "ocr", "first_page", "last_page"]);
 		return;
 	}
 	if (input.view === "comments") {
@@ -819,7 +827,7 @@ function assertSupported(input: NormalizedInput): void {
 		assertParameters(input, ["output", "first_page", "last_page"]);
 		return;
 	}
-	assertParameters(input, ["first_page", "last_page"]);
+	assertParameters(input, ["ocr", "first_page", "last_page"]);
 }
 
 export interface FillerResult {
@@ -1130,6 +1138,7 @@ export async function executeFiller(
 			...range,
 			ignoreCase: input.ignore_case,
 			literal: input.literal,
+			ocr: input.ocr,
 			signal,
 		});
 		return {
@@ -1147,7 +1156,7 @@ export async function executeFiller(
 		};
 	}
 	if (input.view === "text") {
-		const result = await readPdfText(path, range, { signal });
+		const result = await readPdfText(path, range, { signal, ocr: input.ocr });
 		const notice =
 			result.lastPage === null
 				? `[No pages returned; requested first page ${result.firstPage} exceeds total pages ${result.totalPages}.]`
@@ -1186,10 +1195,11 @@ export default function extension(pi: ExtensionAPI): void {
 		promptSnippet:
 			"Work directly with local DOCX, PDF, PPTX, and XLSX files using supported format/action/view combinations.",
 		promptGuidelines: [
-			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse without OCR, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy; use images to inspect uncertain content.",
+			"For an ordinary PDF text read use path ending in .pdf; add query for search. The extension is case-insensitive. Explicit PDF read defaults to text; other formats and mutations require explicit format and action. PDF text uses LiteParse with OCR off by default, defaults to all pages, and marks physical pages with original pagination; first_page/last_page are inclusive (maximum 100000). Extraction is lossy; use images to inspect uncertain content.",
 			"Use filler when a supported deterministic local DOCX, PDF, PPTX, or XLSX operation satisfies the task; choose a supported format/action/view combination and provide only that operation's fields.",
 			"For filler reads, use DOCX structure (indexed explicit story layout), text, formatting, review, or image; PPTX text, formatting, or image; PDF text, comments, or image; or XLSX structure or image. DOCX review returns bounded comment text, authors, main-document anchor excerpts, and supported legacy reply/resolution metadata; review_offset defaults to 0 and review_limit to 20 (max 50). Follow nextOffset; text/excerpts may be truncated and modern thread metadata may be unsupported.",
-			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported. PDF search matches LiteParse text lines without OCR, case-sensitive by default (ignore_case: true to fold case). It returns physical page excerpts and a total matching-line count for the inclusive range even when excerpts are truncated. PDF text read/search input is limited to 32 MiB; a search has a 30-second whole-search timeout with no partial result. On timeout narrow the page range or simplify the query; a smaller range cannot bypass the input size limit.",
+			"For filler searches, use DOCX, PPTX, or PDF text (or omit view); XLSX search is unsupported. PDF search matches LiteParse text lines, case-sensitive by default (ignore_case: true to fold case). It returns physical page excerpts and a total matching-line count for the inclusive range even when excerpts are truncated. PDF text read/search input is limited to 32 MiB; a search has a 30-second whole-search timeout with no partial result. On timeout narrow the page range or simplify the query; a smaller range cannot bypass the input size limit.",
+			"Use ocr: true only for PDF text read/search when requested for scans. English OCR is approximate and needs existing local eng.traineddata (the operator can set TESSDATA_PREFIX). Prefer a narrow page range; inspect page images when results are uncertain. OCR does not create a text layer or enable highlights on scans.",
 			"For DOCX structure reads, structure_offset defaults to 0 and structure_limit to 50 (max 100); structure_part selects a story (default word/document.xml), with available names in stories; follow nextOffset. Large explicit records may omit runs/properties. Indexes are 1-based within each story part; excerpts and output are bounded. Only explicit properties and docDefaults are audited, not effective inherited appearance. For DOCX patch use docx_layout instead of patches/tracked_replace: optional part (word/document.xml by default, or word/headerN.xml/word/footerN.xml), paragraphs [{from,to?,font?,size?,clearStyle?,clearRunStyle?,clearPageBreaks?,alignment?,line?,before?,after?,left?,hanging?,underline?,keepNext?,keepLines?,pageBreakBefore?}], cloneRows [{table,row,count,content: keep|clear_text,labels?}], imageBounds {width,height}. Font size is points; spacing/indents are twips except line, in 240ths of a line (360=1.5). Rules run before clones; keepNext false ends a grouped block. clearStyle removes the paragraph style and clearRunStyle removes ordinary character styles, not inherited defaults. clearPageBreaks removes explicit page breaks, not line/column breaks. sectionReferences maps section/header/footer types to editable story parts. Row clones preserve gridSpan/widths/borders, reject vertical/legacy merges and reference-bearing rows; labels replace first-cell text. Image bounds are cm, preserve ratio and never upscale; math/text boxes and VML images are not reformatted/resized. Render to check pagination.",
 			"DOCX compose uses path (shell DOCX), output (distinct from both inputs), and docx_compose {body_path,replace_from,body_from?,expected_sha256?}; anchors are unique exact direct-body paragraph text. The shell anchor and all later body elements are replaced, keeping the cover prefix and final section/header/footer package. Donor body_from is included, or all donor body elements are used. Images, external http(s)/mailto hyperlinks, styles and ordinary numbering are remapped. Unsupported dependencies (including differing themes, fields, notes, revisions, donor VML or internal hyperlinks) fail before writing. Returns input hashes and dependency counts; dry_run validates without publication. Old ancillary template parts may remain: not a confidentiality sanitizer. Inspect/render before distribution.",
 			"For filler PDF comments, use format pdf, action patch, path (input), output (new distinct file), and pdf_comments [{page, text, comment, author}, ...] (1–100 items, 1-based page). Use exact case-sensitive native text that occurs once in LiteParse's extraction order; whitespace can span lines. New highlights require a regular PDF up to 32 MiB and usable word boxes (no OCR). Placement is approximate, not guaranteed; inspect the output visually if placement matters. Comment and author are stored in the highlight annotation. Results return new comment ids. To edit existing comments, including comments from other PDF applications, use pdf_comment_edits [{id, comment}, ...] with ids from a prior result or format pdf, action read, view comments. Editing preserves author and annotation geometry; rich-text formatting is removed so the replacement is consistent in viewers. FreeText edits remove the cached appearance to avoid stale text; viewers may regenerate it. Comments may be replies; view comments returns subtype and inReplyTo when available, but does not create replies. Listing excludes popup and widget annotations and includes annotations with /Contents or /RC. Existing unique pi-filler IDs are preserved; other comments use content-bound locators that an edit persists. Stale or unknown ids fail the whole call. Listing returns the full unpaginated list, including sensitive authors, comment text, and anchors when available. Highlight creation rejects rotated pages; patching PDFs with signature fields or PDFs that cannot be loaded without a password is unsupported. Comments are not deletable. Patch results return counts, pages, and new ids, never comment or highlighted text. dry_run validates without writing. PDF write is unsupported.",

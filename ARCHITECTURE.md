@@ -101,8 +101,8 @@ cancellation.
 ## PDF
 
 LiteParse extracts PDF Markdown with explicit physical page boundaries,
-including empty pages, and OCR disabled. Text reads default to all
-pages, batching up to 100 pages at a time; inclusive selection is
+including empty pages, with OCR off by default. Text reads default to
+all pages, batching up to 100 pages at a time; inclusive selection is
 limited to 100,000 pages. Details report original pagination, total page
 count, selected first and actual last page (null for an empty
 selection), and output truncation. The last page describes selection,
@@ -123,23 +123,36 @@ a sandbox or a guarantee of content coverage. Concurrent source changes
 are not locked; a changed page count across batches fails.
 
 Search reads the PDF once and performs 100-page extraction batches and
-line matching inside one local Node child, without OCR. It validates
-physical page coverage and defaults to all pages (maximum 100,000), or
-an inclusive range. It matches each extracted text line once with a
-Unicode JavaScript regex, case-sensitive unless `ignore_case` is set;
-`literal` escapes regex metacharacters. The path and query go over
-stdin, not in arguments. Regex execution cannot block the agent event
-loop. The same 32 MiB input cap applies; cancellation or the 30-second
-whole-search timeout terminates the child without partial results. A
-malformed regex reports a path- and query-free error. Input-size errors
-are distinct from extracted-text limits; narrowing the page range cannot
-bypass the input cap. Timeout errors suggest narrowing or simplifying.
+line matching inside one local Node child. It validates physical page
+coverage and defaults to all pages (maximum 100,000), or an inclusive
+range. It matches each extracted text line once with a Unicode
+JavaScript regex, case-sensitive unless `ignore_case` is set; `literal`
+escapes regex metacharacters. The path and query go over stdin, not in
+arguments. Regex execution cannot block the agent event loop. The same
+32 MiB input cap applies; cancellation or the 30-second whole-search
+timeout terminates the child without partial results. A malformed regex
+reports a path- and query-free error. Input-size errors are distinct
+from extracted-text limits; narrowing the page range cannot bypass the
+input cap. Timeout errors suggest narrowing or simplifying.
 
 The child keeps only the first matching lines that fit the excerpt
 budget (2,000 lines or 50 KiB), but counts every matching line in the
 selected pages. Output is bounded before it leaves the child. Excerpts
 identify physical pages; tool details retain the total count and
 truncation metadata without duplicating excerpts.
+
+Only PDF text read/search accept `ocr: true`. Each OCR helper stages an
+existing readable, nonempty regular `eng.traineddata` file from
+`TESSDATA_PREFIX` (or, when unset, the two documented system locations)
+before importing LiteParse. It explicitly selects the built-in Tesseract
+backend, `eng`, and the staged `tessdataPath`. The parent assigns a
+private temporary HOME, cache and temp location to the child only and
+removes it after exit, including failure, timeout, or cancellation. No
+remote OCR server is configured. LiteParse 2.26.0 attempts to download
+missing language data; staging avoids that path in this release, not by
+blocking network access. OCR is approximate and follows the same
+selection, result, and timeout limits as ordinary extraction and search.
+It does not modify the PDF.
 
 PDF comments (`action: patch` with `pdf_comments`) match an exact
 case-sensitive, whitespace-separated native phrase once in LiteParse's

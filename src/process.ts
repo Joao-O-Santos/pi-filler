@@ -69,7 +69,9 @@ export function runCommand(
 					return;
 				}
 				if (failure.code === "ABORT_ERR") {
-					reject(new Error("Operation aborted"));
+					// execFile can report abort before the killed child closes.
+					// Wait before callers remove any operation-owned files.
+					child.once("close", () => reject(new Error("Operation aborted")));
 					return;
 				}
 				if (failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {

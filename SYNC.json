@@ -1,34 +1,34 @@
 {
   "version": 2,
-  "confirmedAt": "2026-12-18T14:22:44Z",
+  "confirmedAt": "2026-12-18T14:32:14Z",
   "artifacts": [
     {
       "path": "PROJECT.md",
-      "fingerprint": "sha256:a3bd880307bd5de41345d249f5d4335233bc1059f0591c4855e956a192d42475",
+      "fingerprint": "sha256:8c3defc3e3620933f8aa3bd043f741b6eeb2d63ec0e85d568ea3edf62ff7fdf4",
       "status": "current",
       "role": "project",
       "dependsOn": [],
       "acknowledgement": {
-        "at": "2026-12-18T14:22:44Z",
-        "reason": "Verified approximate LiteParse PDF highlights, including synthetic crop and multiline geometry. make verify and make site passed."
+        "at": "2026-12-18T14:32:14Z",
+        "reason": "Verified opt-in English OCR read/search with synthetic scans and existing local data, including failure and cancellation cleanup."
       }
     },
     {
       "path": "ARCHITECTURE.md",
-      "fingerprint": "sha256:bb720f75a31232af66b2fcbc40cefe6d21bde18913508c549ba8cf647be30d1b",
+      "fingerprint": "sha256:a2aa11561942a5f5df40b311442a7fdc2dafdf1cc207f869a81b80579be25559",
       "status": "current",
       "role": "architecture",
       "dependsOn": [
         "PROJECT.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:22:44Z",
-        "reason": "Documented bounded native word extraction, CropBox mapping, and transactional publication."
+        "at": "2026-12-18T14:32:14Z",
+        "reason": "Documented Tesseract preflight, staged data, isolated subprocess paths, and no claim of network sandboxing."
       }
     },
     {
       "path": "README.md",
-      "fingerprint": "sha256:e756253d91653c9ca32b5b43c24944bd6ff3626bc10c1e2b9d82134502471a90",
+      "fingerprint": "sha256:e6b6fa0860cdff7deeafa1cdd418e4374aeb4ef92d771d605671ca21feef06c4",
       "status": "current",
       "role": "documentation",
       "dependsOn": [
@@ -36,8 +36,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:22:44Z",
-        "reason": "Synchronized PDF comment guidance, approximate placement limits, and production versus test dependencies."
+        "at": "2026-12-18T14:32:14Z",
+        "reason": "Synchronized the PDF OCR option, default, TESSDATA_PREFIX setup, and privacy limits."
       }
     },
     {
@@ -68,7 +68,7 @@
     },
     {
       "path": "CHANGELOG.md",
-      "fingerprint": "sha256:adc2513a88a14d247d858e8ed00eaeb3ec4e5445e7c3487143f27d1c96b9db87"},{
+      "fingerprint": "sha256:a1e535c3f0f3a2afa8d71459ead460b694c3adb8ab173cdd96717d6076a44f0d",
       "status": "current",
       "role": "changelog",
       "dependsOn": [
@@ -76,8 +76,8 @@
         "ARCHITECTURE.md"
       ],
       "acknowledgement": {
-        "at": "2026-12-18T14:22:44Z",
-        "reason": "Recorded the LiteParse highlight change and remaining Poppler uses."
+        "at": "2026-12-18T14:32:14Z",
+        "reason": "Recorded optional OCR for PDF text read and search."
       }
     }
   ]

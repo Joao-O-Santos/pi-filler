@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	DEFAULT_MAX_BYTES,
@@ -32,34 +35,72 @@ export interface SpatialWord {
 }
 
 async function runLiteParse(
-	request: object,
+	request: {
+		path: string;
+		firstPage: number;
+		lastPage: number;
+		ocr?: boolean;
+		search?: object;
+		wordBoxes?: boolean;
+	},
 	signal?: AbortSignal,
 	operation: "extraction" | "search" | "comment anchoring" = "extraction",
 ) {
 	const search = operation === "search";
+	const ocr = request.ocr === true;
+	if (signal?.aborted) throw new Error("Operation aborted");
+	const temporary = ocr
+		? await mkdtemp(join(tmpdir(), "pi-filler-ocr-")).catch(() => {
+				throw new Error("Could not create temporary PDF OCR directory");
+			})
+		: undefined;
 	const result = await runCommand(
 		"node",
 		[fileURLToPath(new URL("./liteparse-helper.mjs", import.meta.url))],
 		{
-			stdin: JSON.stringify(request),
+			stdin: JSON.stringify({ ...request, temporary }),
+			env: temporary
+				? {
+						...process.env,
+						HOME: temporary,
+						USERPROFILE: temporary,
+						XDG_CACHE_HOME: temporary,
+						XDG_CONFIG_HOME: temporary,
+						XDG_DATA_HOME: temporary,
+						XDG_STATE_HOME: temporary,
+						LOCALAPPDATA: temporary,
+						APPDATA: temporary,
+						TMPDIR: temporary,
+						TMP: temporary,
+						TEMP: temporary,
+					}
+				: undefined,
 			signal,
 			timeoutMs: 30_000,
 			// JSON can escape a byte as six bytes. Search returns only bounded excerpts.
 			maxBufferBytes: search ? 6 * DEFAULT_MAX_BYTES + 1024 : 10 * 1024 * 1024,
 			hideErrorDiagnostics: true,
 		},
-	).catch((error: unknown) => {
-		if (error instanceof Error && error.message === "node timed out after 30000ms") {
-			throw new Error(
-				search
-					? "PDF search timed out after 30 seconds; narrow the page range or simplify the query"
-					: operation === "comment anchoring"
-						? "PDF comment anchoring timed out after 30 seconds on one page"
-						: "PDF extraction batch timed out after 30 seconds; narrow the page range",
-			);
-		}
-		throw error;
-	});
+	)
+		.catch((error: unknown) => {
+			if (error instanceof Error && error.message === "node timed out after 30000ms") {
+				throw new Error(
+					search
+						? "PDF search timed out after 30 seconds; narrow the page range or simplify the query"
+						: operation === "comment anchoring"
+							? "PDF comment anchoring timed out after 30 seconds on one page"
+							: "PDF extraction batch timed out after 30 seconds; narrow the page range",
+				);
+			}
+			throw error;
+		})
+		.finally(async () => {
+			if (temporary) {
+				await rm(temporary, { recursive: true, force: true }).catch(() => {
+					throw new Error("Could not clean up temporary PDF OCR files");
+				});
+			}
+		});
 	if (result.code === 5) throw new Error("PDF input exceeds 32 MiB; use a smaller PDF file");
 	if (result.code === 2)
 		throw new Error(
@@ -67,16 +108,20 @@ async function runLiteParse(
 		);
 	if (search && result.code === 3) throw new Error("Invalid PDF search regular expression");
 	if (search && result.code === 4) throw new Error("PDF exceeds 100000 pages");
-	if (result.code !== 0) throw new Error(`PDF ${operation} failed`);
+	if (result.code === 6)
+		throw new Error(
+			"PDF OCR requires a readable, nonempty eng.traineddata file; set TESSDATA_PREFIX to its directory",
+		);
+	if (result.code !== 0) throw new Error(`PDF ${operation}${ocr ? " with OCR" : ""} failed`);
 	return result.stdout.toString("utf8");
 }
 
 /** Internal PDF extraction; page numbers are physical, one-based and inclusive. */
 export async function extractLiteParse(
 	path: string,
-	options: { firstPage: number; lastPage: number; signal?: AbortSignal },
+	options: { firstPage: number; lastPage: number; ocr?: boolean; signal?: AbortSignal },
 ): Promise<LiteParseResult> {
-	const { firstPage, lastPage, signal } = options;
+	const { firstPage, lastPage, ocr, signal } = options;
 	if (
 		!Number.isSafeInteger(firstPage) ||
 		!Number.isSafeInteger(lastPage) ||
@@ -89,7 +134,7 @@ export async function extractLiteParse(
 	) {
 		throw new Error("Invalid PDF extraction request");
 	}
-	const output = await runLiteParse({ path, firstPage, lastPage }, signal);
+	const output = await runLiteParse({ path, firstPage, lastPage, ocr }, signal);
 	let parsed: LiteParseResult;
 	try {
 		parsed = JSON.parse(output);
@@ -168,12 +213,14 @@ export async function searchLiteParse(
 	{
 		firstPage = 1,
 		lastPage = 100_000,
+		ocr,
 		signal,
 		literal,
 		ignoreCase,
 	}: {
 		firstPage?: number;
 		lastPage?: number;
+		ocr?: boolean;
 		signal?: AbortSignal;
 		literal?: boolean;
 		ignoreCase?: boolean;
@@ -195,7 +242,7 @@ export async function searchLiteParse(
 	const maxLines = DEFAULT_MAX_LINES;
 	const maxBytes = DEFAULT_MAX_BYTES;
 	const output = await runLiteParse(
-		{ path, firstPage, lastPage, search: { query, literal, ignoreCase, maxLines, maxBytes } },
+		{ path, firstPage, lastPage, ocr, search: { query, literal, ignoreCase, maxLines, maxBytes } },
 		signal,
 		"search",
 	);

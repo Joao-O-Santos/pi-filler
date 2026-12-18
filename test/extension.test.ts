@@ -158,7 +158,10 @@ test("extension registers one self-describing filler tool", () => {
 	assert.match(String(properties.first_page?.description), /1-based inclusive/);
 	assert.match(String(properties.first_page?.description), /DOCX\/PPTX\/XLSX image read/);
 	assert.match(String(properties.last_page?.description), /all remaining pages.*100000/);
-	assert.ok(registered?.promptGuidelines?.some((guideline) => /LiteParse without OCR.*physical pages.*original pagination/.test(guideline)));
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /OCR off by default.*physical pages.*original pagination/.test(guideline)));
+	assert.equal(properties.ocr?.type, "boolean");
+	assert.equal(properties.ocr?.default, false);
+	assert.ok(registered?.promptGuidelines?.some((guideline) => /ocr: true only for PDF text read\/search.*English OCR is approximate.*eng\.traineddata/.test(guideline)));
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /reread from its indicated page.*single page truncates/.test(guideline)));
 	assert.match(String(properties.dry_run?.description), /output remains required/);
 	assert.ok(registered?.promptGuidelines?.some((guideline) => /XLSX structure or image/.test(guideline)));

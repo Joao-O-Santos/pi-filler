@@ -1,12 +1,14 @@
 import { constants } from "node:fs";
-import { open } from "node:fs/promises";
+import { copyFile, mkdir, open, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 let LiteParse;
 
-function parsePages(bytes, firstPage, lastPage, outputFormat, emitWordBoxes = false) {
+function parsePages(bytes, firstPage, lastPage, outputFormat, ocr, emitWordBoxes = false) {
 	return new LiteParse({
 		emitWordBoxes,
-		ocrEnabled: false,
+		ocrEnabled: Boolean(ocr),
+		...ocr,
 		quiet: true,
 		outputFormat,
 		targetPages: `${firstPage}-${lastPage}`,
@@ -16,7 +18,7 @@ function parsePages(bytes, firstPage, lastPage, outputFormat, emitWordBoxes = fa
 	}).parse(bytes);
 }
 
-async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxBytes }) {
+async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxBytes }, ocr) {
 	const excerpts = [];
 	let matchCount = 0;
 	let totalBytes = 0;
@@ -25,7 +27,7 @@ async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxB
 	let truncatedBy = null;
 	for (let first = firstPage; first <= lastPage; first += 100) {
 		const last = Math.min(first + 99, lastPage);
-		const result = await parsePages(bytes, first, last, "text");
+		const result = await parsePages(bytes, first, last, "text", ocr);
 		if (result.totalPages > 100_000) {
 			process.exitCode = 4;
 			return;
@@ -66,12 +68,38 @@ async function searchPages(bytes, firstPage, lastPage, pattern, { maxLines, maxB
 	);
 }
 
+async function prepareOcr(temporary) {
+	const { TESSDATA_PREFIX } = process.env;
+	const directories = TESSDATA_PREFIX
+		? [resolve(TESSDATA_PREFIX)]
+		: ["/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata"];
+	for (const directory of directories) {
+		const file = join(directory, "eng.traineddata");
+		const info = await stat(file).catch(() => undefined);
+		if (!info?.isFile() || !info.size) continue;
+		// Stage the file so LiteParse neither writes into the installation nor
+		// sees a missing language if the original is removed during parsing.
+		const tessdataPath = join(temporary, "tessdata");
+		await mkdir(tessdataPath);
+		await copyFile(file, join(tessdataPath, "eng.traineddata"));
+		return { ocrBackend: "tesseract", ocrLanguage: "eng", ocrFailureFatal: true, tessdataPath };
+	}
+}
+
 // The parent bounds execution and output; never forward parser diagnostics.
 async function main() {
 	let input = "";
 	for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-	const { path, firstPage, lastPage, search, wordBoxes } = JSON.parse(input);
+	const { path, firstPage, lastPage, search, wordBoxes, ocr, temporary } = JSON.parse(input);
 	// Read stdin before returning a status so it cannot race with a broken input pipe.
+	let ocrConfig;
+	if (ocr === true) {
+		ocrConfig = await prepareOcr(temporary).catch(() => undefined);
+		if (!ocrConfig) {
+			process.exitCode = 6;
+			return;
+		}
+	}
 	try {
 		({ LiteParse } = await import("@llamaindex/liteparse"));
 	} catch {
@@ -118,11 +146,18 @@ async function main() {
 		await file.close();
 	}
 	if (search) {
-		await searchPages(bytes, firstPage, lastPage, pattern, search);
+		await searchPages(bytes, firstPage, lastPage, pattern, search, ocrConfig);
 		return;
 	}
 	if (wordBoxes) {
-		const { totalPages, pages } = await parsePages(bytes, firstPage, lastPage, "json", true);
+		const { totalPages, pages } = await parsePages(
+			bytes,
+			firstPage,
+			lastPage,
+			"json",
+			undefined,
+			true,
+		);
 		if (pages.length !== 1 || pages[0].pageNum !== firstPage) throw new Error();
 		const { width, height, textItems } = pages[0];
 		const words = textItems.flatMap((item) => {
@@ -140,7 +175,7 @@ async function main() {
 		process.stdout.write(JSON.stringify({ totalPages, width, height, words }));
 		return;
 	}
-	const result = await parsePages(bytes, firstPage, lastPage, "markdown");
+	const result = await parsePages(bytes, firstPage, lastPage, "markdown", ocrConfig);
 	process.stdout.write(
 		JSON.stringify({
 			totalPages: result.totalPages,

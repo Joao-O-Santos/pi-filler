@@ -4,6 +4,8 @@
 
 ### Added
 
+- Opt-in English OCR for PDF text reads and searches using LiteParse
+  Tesseract and existing local language data. OCR is off by default.
 - Strict WordCraft DOCX-to-PDF export with required clean/markup
   visibility. DOCX now prefers WordCraft; automatic fallback to
   LibreOffice is silent only if the CLI is confirmed missing and no
@@ -19,10 +21,10 @@
 
 ### Changed
 
-- PDF search now uses LiteParse's extracted text without OCR and no
-  longer requires pdfgrep. Patterns use Unicode JavaScript regex syntax;
-  use `literal: true` for exact strings. Counts cover every matching
-  line in the selected pages even when excerpts are truncated.
+- PDF search now uses LiteParse's extracted text and no longer requires
+  pdfgrep. Patterns use Unicode JavaScript regex syntax; use
+  `literal: true` for exact strings. Counts cover every matching line in
+  the selected pages even when excerpts are truncated.
 - New PDF highlights use approximate LiteParse native-text word boxes
   instead of `pdftotext`. Phrases can cross lines; placement is not
   guaranteed. Unusable geometry is rejected. Poppler is still used for

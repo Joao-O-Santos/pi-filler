@@ -77,9 +77,9 @@ combination and supply only its relevant fields:
 | PPTX | `search` | `text` or omitted | `query`; optional `ignore_case` |
 | PPTX | `write` | omitted | Markdown `path`, `output`; optional `reference_pptx` |
 | PPTX | `patch` | omitted | `output`, `pptx_patches`; optional `dry_run` |
-| PDF | `read` | `text` or omitted | optional `first_page`, `last_page` |
+| PDF | `read` | `text` or omitted | optional `first_page`, `last_page`, `ocr` |
 | PDF | `read` | `image` | `output`; optional `first_page`, `last_page` |
-| PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case` |
+| PDF | `search` | `text` or omitted | `query`; optional `first_page`, `last_page`, `literal`, `ignore_case`, `ocr` |
 | PDF | `read` | `comments` | none |
 | PDF | `patch` | omitted | distinct `output` and `pdf_comments` (approximate native-text highlights) and/or `pdf_comment_edits`; optional `dry_run` |
 | PDF | `export` | omitted | Office `path`, distinct `.pdf` `output`; DOCX defaults to `wordcraft` when installed and needs `wordcraft_review` with it; XLSX defaults to `gridcraft` (no disjoint print areas); PPTX uses `libreoffice` |
@@ -143,32 +143,31 @@ inputs.
 
 ## PDF operations
 
-- Text reads use LiteParse Markdown without OCR, with
-  `## Physical page N` boundaries and `pagination: original` in details.
-  The default selects all pages; inclusive `first_page` defaults to 1
-  and `last_page` to the end. Details report `totalPages`, selected
-  `firstPage`, and actual `lastPage` (null if beyond the end), plus byte
-  truncation metadata. A truncated result says so in the text and gives
-  a continuation page to reread; `lastPage` describes the selection, not
-  visible coverage. If one page still truncates, inspect its image. A
-  past-end selection explicitly reports that no pages were returned.
-  Page numbers are physical, not printed labels. PDF text reads and
-  searches require `node` on PATH and LiteParse's optional native addon.
-  Current upstream distributes addons for macOS and Windows x64/arm64,
-  Linux glibc x64/arm64, and Linux musl x64; other platforms may not
-  work. Reinstall optional dependencies on the target platform if the
-  addon is missing. Selection is bounded to 100,000 pages and extracted
-  text to 32 MiB; narrower ranges can recover from the latter limit.
-  Input PDFs are limited to 32 MiB regardless of page selection; use a
-  smaller PDF file for that limit. Individual batches of 100 pages have
-  a 30-second timeout and 10 MiB subprocess output limit. Extraction is
-  lossy, may omit non-text content, and is not OCR; inspect images when
-  uncertain.
-- Search matches individual lines of LiteParse's extracted PDF text
-  without OCR. It scans all physical pages by default; `first_page` and
-  `last_page` select an inclusive range (maximum 100,000). `query` is a
-  Unicode JavaScript regular expression by default (not pdfgrep syntax);
-  use `literal: true` for literal text and `ignore_case: true` to ignore
+- Text reads use LiteParse Markdown with `## Physical page N` boundaries
+  and `pagination: original` in details. The default selects all pages;
+  inclusive `first_page` defaults to 1 and `last_page` to the end.
+  Details report `totalPages`, selected `firstPage`, and actual
+  `lastPage` (null if beyond the end), plus byte truncation metadata. A
+  truncated result says so in the text and gives a continuation page to
+  reread; `lastPage` describes the selection, not visible coverage. If
+  one page still truncates, inspect its image. A past-end selection
+  explicitly reports that no pages were returned. Page numbers are
+  physical, not printed labels. PDF text reads and searches require
+  `node` on PATH and LiteParse's optional native addon. Current upstream
+  distributes addons for macOS and Windows x64/arm64, Linux glibc
+  x64/arm64, and Linux musl x64; other platforms may not work. Reinstall
+  optional dependencies on the target platform if the addon is missing.
+  Selection is bounded to 100,000 pages and extracted text to 32 MiB;
+  narrower ranges can recover from the latter limit. Input PDFs are
+  limited to 32 MiB regardless of page selection; use a smaller PDF file
+  for that limit. Individual batches of 100 pages have a 30-second
+  timeout and 10 MiB subprocess output limit. Extraction is lossy and
+  may omit non-text content; inspect images when uncertain.
+- Search matches individual lines of LiteParse's extracted PDF text. It
+  scans all physical pages by default; `first_page` and `last_page`
+  select an inclusive range (maximum 100,000). `query` is a Unicode
+  JavaScript regular expression by default (not pdfgrep syntax); use
+  `literal: true` for literal text and `ignore_case: true` to ignore
   case. Queries are limited to 8,192 UTF-16 code units. Results include
   `page N:` excerpts and a count of all matching lines, even when
   excerpts are truncated (2,000 lines or 50 KiB). The local cancellable
@@ -176,6 +175,18 @@ inputs.
   limits input PDFs to 32 MiB and the whole search to 30 seconds; limit
   failures return no partial results. Select fewer pages or simplify the
   regex if a search times out.
+- OCR defaults to off. For a scan, use `ocr: true` on PDF text read or
+  search, preferably with a narrow page range. LiteParse's built-in
+  Tesseract recognizes English only; it may miss or misread text. It
+  does not add a PDF text layer or enable highlights on scans. Set
+  `TESSDATA_PREFIX` to the directory containing existing
+  `eng.traineddata`. If unset, pi-filler checks `/usr/share/tessdata`
+  and `/usr/share/tesseract-ocr/5/tessdata`. Missing or unreadable data
+  fails before LiteParse loads. The helper uses a temporary HOME and
+  cache, removed after use; nothing is installed in your HOME. No remote
+  OCR server is configured. Current LiteParse would download missing
+  language data; preflight and staging avoid that path in the current
+  release. This is not a network sandbox or offline guarantee.
 - Comments (`patch`, `pdf_comments`) add approximate native-text
   highlights using local LiteParse word boxes, without OCR. Each item
   names a 1-based `page`, a case-sensitive `text` phrase that must match
